@@ -60,7 +60,7 @@ class HealthRecordsMaternalReportBuilderTest extends TestCase
         $response->assertSee('data-hrmc-report-year', false);
         $response->assertSee('data-hrmc-report-month', false);
         $response->assertSee('data-hrmc-export', false);
-        $response->assertSee('Export PDF', false);
+        $response->assertSee('Download File', false);
         $response->assertSee('data-hrmc-report-rows', false);
         $response->assertSee('Grace Ramos', false);
         $response->assertSee('Zone Two Person', false);

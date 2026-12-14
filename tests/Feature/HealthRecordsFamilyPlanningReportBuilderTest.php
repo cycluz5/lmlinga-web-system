@@ -58,7 +58,7 @@ class HealthRecordsFamilyPlanningReportBuilderTest extends TestCase
         $response->assertSee('data-hrfp-report-year', false);
         $response->assertSee('data-hrfp-report-month', false);
         $response->assertSee('data-hrfp-export', false);
-        $response->assertSee('Export PDF', false);
+        $response->assertSee('Download File', false);
         $response->assertSee('data-hrfp-report-rows', false);
         $response->assertSee('Grace Ramos', false);
     }

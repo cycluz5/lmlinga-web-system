@@ -49,7 +49,7 @@ class HealthRecordsDewormingReportBuilderTest extends TestCase
         $response->assertSee('data-hrdw-report-sex', false);
         $response->assertSee('data-hrdw-report-status', false);
         $response->assertSee('data-hrdw-export', false);
-        $response->assertSee('Export PDF', false);
+        $response->assertSee('Download File', false);
         $response->assertSee('data-hrdw-report-rows', false);
         $response->assertSee('Grace Ramos', false);
     }

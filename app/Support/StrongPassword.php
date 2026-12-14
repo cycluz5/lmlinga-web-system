@@ -5,13 +5,13 @@ namespace App\Support;
 use Illuminate\Validation\Validator;
 
 /**
- * Authoritative staff password contract shared by server validation and live UX strength.
+ * Authoritative password contract (staff and chatbot) requiring 8+ characters with a capital letter, a small letter, a number and a symbol, shared by server validation and live UX strength.
  */
 final class StrongPassword
 {
     public const MIN_LENGTH = 8;
 
-    public const MESSAGE = 'Use at least 8 characters with letters, numbers, and a symbol.';
+    public const MESSAGE = 'Use at least 8 characters with a capital letter, a small letter, a number, and a symbol.';
 
     public const STRENGTH_WEAK = 'weak';
 
@@ -22,6 +22,16 @@ final class StrongPassword
     public static function hasLetter(string $password): bool
     {
         return (bool) preg_match('/[A-Za-z]/', $password);
+    }
+
+    public static function hasUppercase(string $password): bool
+    {
+        return (bool) preg_match('/[A-Z]/', $password);
+    }
+
+    public static function hasLowercase(string $password): bool
+    {
+        return (bool) preg_match('/[a-z]/', $password);
     }
 
     public static function hasNumber(string $password): bool
@@ -37,7 +47,10 @@ final class StrongPassword
     public static function categoryCount(string $password): int
     {
         $count = 0;
-        if (self::hasLetter($password)) {
+        if (self::hasUppercase($password)) {
+            $count++;
+        }
+        if (self::hasLowercase($password)) {
             $count++;
         }
         if (self::hasNumber($password)) {
@@ -53,7 +66,8 @@ final class StrongPassword
     public static function meetsRequirements(string $password): bool
     {
         return strlen($password) >= self::MIN_LENGTH
-            && self::hasLetter($password)
+            && self::hasUppercase($password)
+            && self::hasLowercase($password)
             && self::hasNumber($password)
             && self::hasSymbol($password);
     }

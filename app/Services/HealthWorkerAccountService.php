@@ -7,7 +7,9 @@ use App\Models\User;
 use App\Models\WorkerAppointment;
 use App\Support\StaffAccountStatus;
 use App\Support\StaffProfilePhotoStorage;
+use App\Support\LoginAttemptLockout;
 use App\Support\StaffRole;
+use App\Support\TemporaryPassword;
 use App\Support\UserManagementErdMode;
 use App\Support\WorkerAssignedZones;
 use Illuminate\Http\UploadedFile;
@@ -37,11 +39,16 @@ final class HealthWorkerAccountService
     /**
      * Persist a new Health Worker authentication account from the slim create form.
      *
+     * The password is generated here (TemporaryPassword), stored hashed and handed back once through
+     * $temporaryPassword so the caller can email it. It is never shown on screen or logged.
+     *
      * @param  array<string, mixed>  $data  Validated StoreHealthWorkerRequest payload
      */
-    public function createFromSlimForm(array $data): User
+    public function createFromSlimForm(array $data, ?string &$temporaryPassword = null): User
     {
-        return DB::transaction(function () use ($data): User {
+        $plain = TemporaryPassword::generate();
+
+        $created = DB::transaction(function () use ($data, $plain): User {
             $status = StaffAccountStatus::normalize($data['status'] ?? null);
             if ($status === null) {
                 throw ValidationException::withMessages([
@@ -68,7 +75,7 @@ final class HealthWorkerAccountService
                 'username' => filled($data['username'] ?? null)
                     ? trim((string) $data['username'])
                     : null,
-                'password' => $data['password'],
+                'password' => $plain,
                 'status' => $status,
                 'must_change_password' => true,
                 'created_by' => $this->actingAdminId(),
@@ -134,29 +141,89 @@ final class HealthWorkerAccountService
 
             $user->appointments()->create($appointmentData);
 
-            // Batch 1: the new account is unusable until the worker proves ownership of this email.
-            $this->emailVerification()->markPending($user);
-
             return $user->fresh(['currentAppointment']);
         });
-    }
 
-    private function emailVerification(): StaffEmailVerificationService
-    {
-        return app(StaffEmailVerificationService::class);
+        $temporaryPassword = $plain;
+        $this->logIssued($created, $this->actingAdminId(), 'create');
+
+        return $created;
     }
 
     /**
-     * Flag the in-memory account as holding an admin-issued temporary password (new account or admin reset).
-     * The worker must replace it, together with the emailed code, on first login. Legacy rows stay NULL.
+     * Flag the in-memory account as holding a system-issued temporary password (new account or admin reset):
+     * the worker must replace it at first login and it stops working after the configured expiry.
+     * Legacy rows stay NULL.
      */
     private function markTemporaryPassword(User $user): void
     {
         $user->must_change_password = true;
 
+        $issuedAt = now();
         if (Schema::hasColumn($user->getTable(), 'temp_password_issued_at')) {
-            $user->temp_password_issued_at = now();
+            $user->temp_password_issued_at = $issuedAt;
         }
+        if (Schema::hasColumn($user->getTable(), 'temp_password_expires_at')) {
+            $user->temp_password_expires_at = TemporaryPassword::expiresAt($issuedAt);
+        }
+    }
+
+    /**
+     * Audit trail: who issued a temporary password to whom. Never the password itself.
+     */
+    private function logIssued(User $target, ?int $actorId, string $reason): void
+    {
+        Log::info('staff.temp_password.issued', [
+            'actor_id' => $actorId,
+            'target_id' => $target->getKey(),
+            'reason' => $reason,
+        ]);
+    }
+
+    /**
+     * Admin action: replace the worker's password with a new emailed temporary one.
+     * Refused for the acting admin on themselves, inactive/deleted accounts, and the last active Admin
+     * (an email typo must not lock everyone out of User Management).
+     *
+     * @return bool true when the email was handed to the mailer
+     */
+    public function issueTemporaryPassword(User $user, User $actor): bool
+    {
+        if ((string) $user->getKey() === (string) $actor->getKey()) {
+            throw ValidationException::withMessages([
+                'hw_password' => 'You cannot issue a temporary password to your own account. Use Change Password instead.',
+            ]);
+        }
+
+        if ($user->isDeleted() || ! $user->isActive()) {
+            throw ValidationException::withMessages([
+                'hw_password' => 'A temporary password can only be sent to an active account.',
+            ]);
+        }
+
+        if ($this->isActiveAdmin($user) && $this->countOtherActiveAdmins((int) $user->getKey()) === 0) {
+            throw ValidationException::withMessages([
+                'hw_password' => 'A temporary password cannot be issued to the last active Admin account.',
+            ]);
+        }
+
+        $plain = TemporaryPassword::generate();
+
+        DB::transaction(function () use ($user, $plain): void {
+            $user->password = $plain;
+            $this->markTemporaryPassword($user);
+            $user->save();
+        });
+
+        // A fresh credential should not be blocked by an earlier lockout.
+        LoginAttemptLockout::reset(LoginAttemptLockout::NAMESPACE_WORKER, (string) $user->email);
+        if (filled($user->username)) {
+            LoginAttemptLockout::reset(LoginAttemptLockout::NAMESPACE_WORKER, (string) $user->username);
+        }
+
+        $this->logIssued($user, (int) $actor->getKey(), 'reset');
+
+        return $this->sendCredentialsEmail($user, $plain, true);
     }
 
     /**
@@ -173,7 +240,7 @@ final class HealthWorkerAccountService
                 temporaryPassword: $temporaryPassword,
                 loginUrl: route('login'),
                 isReset: $isReset,
-                expiryMinutes: StaffEmailVerificationService::EXPIRY_MINUTES,
+                expiryHours: TemporaryPassword::expiryHours(),
             ));
         } catch (Throwable $e) {
             Log::warning('staff.credentials_email.delivery_failed', [
@@ -185,18 +252,6 @@ final class HealthWorkerAccountService
         }
 
         return true;
-    }
-
-    /**
-     * True when the update payload carries a new admin-set password.
-     *
-     * @param  array<string, mixed>  $data
-     */
-    public static function updateChangesPassword(array $data): bool
-    {
-        $password = $data['hw_password'] ?? null;
-
-        return is_string($password) && $password !== '';
     }
 
     /**
@@ -243,28 +298,7 @@ final class HealthWorkerAccountService
                 'status' => $status,
             ];
 
-            $password = $data['hw_password'] ?? null;
-            if (is_string($password) && $password !== '') {
-                $profile['password'] = $password;
-            }
-
-            $previousEmail = strtolower(trim((string) $user->email));
-
             $user->fill($profile);
-
-            // An admin password reset issues a new temporary password: force the first-login code + new
-            // password step again. Never applied to the last usable Admin (typo-lockout protection).
-            $passwordReset = is_string($password) && $password !== '';
-            $forceTemporaryFlow = $passwordReset
-                && ! ($this->isActiveAdmin($user->fresh(['currentAppointment'])) && $this->countOtherActiveAdmins((int) $user->id) === 0);
-            if ($passwordReset) {
-                $user->must_change_password = true;
-            }
-            if ($forceTemporaryFlow) {
-                $this->markTemporaryPassword($user);
-            }
-
-            $emailChanged = strtolower(trim((string) $user->email)) !== $previousEmail;
 
             $previousPhotoPath = $user->photo_path;
             $storedPhotoPath = $this->applyProfilePhoto($user, $data);
@@ -286,19 +320,6 @@ final class HealthWorkerAccountService
                 ];
 
                 $this->syncAppointment($user, $employment);
-
-                // Batch 1: a changed email must be proven again before the account is usable. Never applied
-                // to the last usable Admin, so an email typo cannot lock everyone out of User Management.
-                if (
-                    $forceTemporaryFlow
-                    || (
-                        $emailChanged
-                        && (bool) config('lmlinga.staff_email_verification.reverify_on_email_change', true)
-                        && ! ($this->isActiveAdmin($user->fresh(['currentAppointment'])) && $this->countOtherActiveAdmins((int) $user->id) === 0)
-                    )
-                ) {
-                    $this->emailVerification()->markPending($user);
-                }
             } catch (\Throwable $exception) {
                 if (is_string($storedPhotoPath) && $storedPhotoPath !== '') {
                     StaffProfilePhotoStorage::deleteManaged($storedPhotoPath);
@@ -685,12 +706,8 @@ final class HealthWorkerAccountService
 
     public function countOtherActiveAdmins(int $exceptUserId): int
     {
-        // Batch 1: an Admin whose email is still unverified cannot sign in, so it is not a usable admin.
-        $pendingIds = $this->emailVerification()->pendingUserIds();
-
         return User::query()
             ->whereKeyNot($exceptUserId)
-            ->when($pendingIds !== [], static fn ($query) => $query->whereKeyNot($pendingIds))
             ->where('status', StaffAccountStatus::ACTIVE)
             ->whereHas('currentAppointment', static function ($query): void {
                 $query->whereIn('role', UserManagementErdMode::appointmentRoleMatchValues(StaffRole::ADMIN));

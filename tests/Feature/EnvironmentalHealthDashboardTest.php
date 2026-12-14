@@ -743,7 +743,7 @@ class EnvironmentalHealthDashboardTest extends TestCase
         $response->assertOk();
         $response->assertSee('Environmental Health Report', false);
         $response->assertSee('All Zones', false);
-        $response->assertSee('Export PDF', false);
+        $response->assertSee('Download File', false);
         $response->assertSee('No records found.', false);
         $response->assertSee('data-eh-report', false);
         $response->assertSee('data-eh-report-sections', false);

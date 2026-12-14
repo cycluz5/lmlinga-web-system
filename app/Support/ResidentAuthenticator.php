@@ -43,6 +43,11 @@ final class ResidentAuthenticator
             return $failure;
         }
 
+        // An expired temporary password fails exactly like a wrong password (same message, same lockout count).
+        if ($account->temporaryPasswordExpired()) {
+            return $failure;
+        }
+
         self::establishSession($account);
 
         return [

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\TemporaryPassword;
 use App\Support\UserManagementErdMode;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -25,6 +26,9 @@ class ResidentAccount extends Authenticatable
         'zone_purok',
         'email',
         'password',
+        'must_change_password',
+        'temp_password_issued_at',
+        'temp_password_expires_at',
     ];
 
     /**
@@ -54,7 +58,48 @@ class ResidentAccount extends Authenticatable
     {
         return [
             'password' => 'hashed',
+            'must_change_password' => 'boolean',
+            'temp_password_issued_at' => 'datetime',
+            'temp_password_expires_at' => 'datetime',
         ];
+    }
+
+    /** True while the account still has to replace its emailed temporary password. */
+    public function holdsTemporaryPassword(): bool
+    {
+        return (bool) $this->getAttribute('must_change_password');
+    }
+
+    public function temporaryPasswordExpired(): bool
+    {
+        if (! $this->holdsTemporaryPassword()) {
+            return false;
+        }
+
+        $expiresAt = $this->getAttribute('temp_password_expires_at');
+
+        return $expiresAt !== null && $expiresAt->isPast();
+    }
+
+    /** Store a new password that the resident must replace at first login. */
+    public function issueTemporaryPassword(string $plain): void
+    {
+        $this->forceFill([
+            'password' => $plain,
+            'must_change_password' => true,
+            'temp_password_issued_at' => now(),
+            'temp_password_expires_at' => TemporaryPassword::expiresAt(),
+        ]);
+    }
+
+    /** Clear the temporary-password markers (after the resident chose or reset a password). */
+    public function clearTemporaryPassword(): void
+    {
+        $this->forceFill([
+            'must_change_password' => false,
+            'temp_password_issued_at' => null,
+            'temp_password_expires_at' => null,
+        ]);
     }
 
     public function getZoneAttribute(mixed $value): ?string

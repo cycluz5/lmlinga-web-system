@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ResetStaffPasswordRequest;
 use App\Http\Requests\SendStaffPasswordResetLinkRequest;
 use App\Models\User;
-use App\Services\StaffEmailVerificationService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -58,9 +57,7 @@ class ForgotPasswordController extends Controller
             return back()->withInput($request->only('email'))->withErrors(['email' => self::NOT_REGISTERED_MESSAGE]);
         }
 
-        // Inactive, or the email address is not verified yet (a new account activates through the emailed code
-        // at first sign-in, not through a reset link).
-        if (! $user->isActive() || app(StaffEmailVerificationService::class)->isPending($user)) {
+        if (! $user->isActive()) {
             return back()->withInput($request->only('email'))->withErrors(['email' => self::NOT_ELIGIBLE_MESSAGE]);
         }
 
@@ -96,6 +93,13 @@ class ForgotPasswordController extends Controller
                     'password' => $password,
                     'must_change_password' => false,
                 ];
+
+                // A reset replaces any system-issued temporary password, so it must not leave the account looping.
+                foreach (['temp_password_issued_at', 'temp_password_expires_at'] as $column) {
+                    if (Schema::hasColumn($user->getTable(), $column)) {
+                        $payload[$column] = null;
+                    }
+                }
 
                 if (Schema::hasColumn($user->getTable(), 'remember_token')) {
                     $payload['remember_token'] = Str::random(60);

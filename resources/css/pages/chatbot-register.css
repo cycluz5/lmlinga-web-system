@@ -801,3 +801,11 @@
         gap: var(--lml-reg-name-gap);
     }
 }
+
+.lml-chatbot-register__note {
+    margin: 0;
+    color: #3d3d3d;
+    font-family: 'Poppins', var(--lml-font-sans);
+    font-size: 0.875rem;
+    line-height: 1.5;
+}

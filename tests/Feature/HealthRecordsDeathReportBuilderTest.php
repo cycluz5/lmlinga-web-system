@@ -35,7 +35,7 @@ class HealthRecordsDeathReportBuilderTest extends TestCase
         $response->assertSee('data-hrd-report-year', false);
         $response->assertSee('data-hrd-report-month', false);
         $response->assertSee('data-hrd-export', false);
-        $response->assertSee('Export PDF', false);
+        $response->assertSee('Download File', false);
         $response->assertSee('data-hrd-report-rows', false);
         $response->assertSee('Grace Ramos', false);
         $response->assertDontSee('Pending Person', false);

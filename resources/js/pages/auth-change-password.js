@@ -17,8 +17,12 @@ function setFieldError(input, errorEl, message) {
     errorEl.textContent = '';
 }
 
-function hasLetter(value) {
-    return /[A-Za-z]/.test(value);
+function hasUppercase(value) {
+    return /[A-Z]/.test(value);
+}
+
+function hasLowercase(value) {
+    return /[a-z]/.test(value);
 }
 
 function hasNumber(value) {
@@ -30,10 +34,10 @@ function hasSymbol(value) {
 }
 
 function passwordMeetsRequirements(value) {
-    return value.length >= 8 && hasLetter(value) && hasNumber(value) && hasSymbol(value);
+    return value.length >= 8 && hasUppercase(value) && hasLowercase(value) && hasNumber(value) && hasSymbol(value);
 }
 
-const PASSWORD_HINT = 'Use at least 8 characters with letters, numbers, and a symbol.';
+const PASSWORD_HINT = 'Use at least 8 characters with a capital letter, a small letter, a number, and a symbol.';
 
 function initChangePasswordForm(root) {
     const form = root.querySelector('[data-lml-change-password-form]');

@@ -3,6 +3,9 @@
 @section('title', 'Change Password - LMLinga')
 
 @section('body')
+    @php
+        $mustReplaceTemporary = auth()->user() instanceof \App\Models\User && auth()->user()->holdsTemporaryPassword();
+    @endphp
     <div class="lml-register-page lml-login-page lml-reset-page lml-change-password-page">
         <header class="lml-register-header">
             <span class="logo lml-register-logo">
@@ -28,7 +31,11 @@
                             Change Password
                         </h1>
                         <p class="lml-login-card__subtitle lml-reset-card__subtitle">
-                            Choose a new password for your staff account. You can return to your profile without changing it.
+                            @if ($mustReplaceTemporary)
+                                You signed in with a temporary password. Choose a new password to continue. It must be different from the temporary password.
+                            @else
+                                Choose a new password for your staff account. You can return to your profile without changing it.
+                            @endif
                         </p>
                     </div>
 
@@ -103,13 +110,15 @@
                             <button type="submit" class="lml-register-submit lml-login-submit lml-recovery-submit lml-focus-ring">
                                 Update Password
                             </button>
-                            <a
-                                href="{{ route('profile.show') }}"
-                                class="lml-change-password__back lml-focus-ring"
-                                data-change-password-back
-                            >
-                                Back to User Profile
-                            </a>
+                            @unless ($mustReplaceTemporary)
+                                <a
+                                    href="{{ route('profile.show') }}"
+                                    class="lml-change-password__back lml-focus-ring"
+                                    data-change-password-back
+                                >
+                                    Back to User Profile
+                                </a>
+                            @endunless
                         </div>
                     </form>
                 </div>

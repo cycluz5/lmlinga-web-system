@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Models\User;
-use App\Services\StaffEmailVerificationService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
@@ -14,16 +13,13 @@ use Illuminate\Support\Facades\Schema;
 final class StaffAuthenticator
 {
     /**
-     * pending_verification is the account when the password was correct but its email is not verified yet
-     * (Batch 1). No session is established for such an account; the caller starts email verification.
-     *
-     * @return array{user: User|null, via: 'database'|'demo'|null, must_change_password: bool, pending_verification: User|null}
+     * @return array{user: User|null, via: 'database'|'demo'|null, must_change_password: bool}
      */
     public static function attempt(string $identity, string $password): array
     {
         self::clearIdentityBeforeLogin();
 
-        $failure = ['user' => null, 'via' => null, 'must_change_password' => false, 'pending_verification' => null];
+        $failure = ['user' => null, 'via' => null, 'must_change_password' => false];
 
         $identityKey = self::normalizeIdentity($identity);
         if ($identityKey === '' || $password === '') {
@@ -36,7 +32,7 @@ final class StaffAuthenticator
                 return $erdResult;
             }
 
-            return [...$failure, 'pending_verification' => $erdResult['pending_verification']];
+            return $failure;
         }
 
         if (Schema::hasTable('users')) {
@@ -45,7 +41,7 @@ final class StaffAuthenticator
                 return $legacyResult;
             }
             if ($legacyResult['identity_matched']) {
-                return [...$failure, 'pending_verification' => $legacyResult['pending_verification']];
+                return $failure;
             }
         }
 
@@ -60,7 +56,6 @@ final class StaffAuthenticator
             'user' => null,
             'via' => 'demo',
             'must_change_password' => false,
-            'pending_verification' => null,
         ];
     }
 
@@ -69,8 +64,7 @@ final class StaffAuthenticator
      *     user: User|null,
      *     via: 'database'|null,
      *     must_change_password: bool,
-     *     identity_matched: bool,
-     *     pending_verification: User|null
+     *     identity_matched: bool
      * }
      */
     private static function attemptStaffTable(string $identityKey, string $password): array
@@ -80,7 +74,6 @@ final class StaffAuthenticator
             'via' => null,
             'must_change_password' => false,
             'identity_matched' => false,
-            'pending_verification' => null,
         ];
 
         $user = User::query()
@@ -94,19 +87,16 @@ final class StaffAuthenticator
             return $failure;
         }
 
-        if (! $user->isActive() || ! Hash::check($password, (string) $user->password)) {
+        // An expired temporary password fails exactly like a wrong password (same message, same lockout
+        // counting) so the response never reveals that the password itself was right.
+        if (
+            ! $user->isActive()
+            || ! Hash::check($password, (string) $user->password)
+            || $user->temporaryPasswordExpired()
+        ) {
             return [
                 ...$failure,
                 'identity_matched' => true,
-            ];
-        }
-
-        // Batch 1: correct password but email ownership not yet proven — never establish a session.
-        if (app(StaffEmailVerificationService::class)->isPending($user)) {
-            return [
-                ...$failure,
-                'identity_matched' => true,
-                'pending_verification' => $user,
             ];
         }
 
@@ -117,7 +107,6 @@ final class StaffAuthenticator
             'via' => 'database',
             'must_change_password' => (bool) $user->must_change_password,
             'identity_matched' => true,
-            'pending_verification' => null,
         ];
     }
 

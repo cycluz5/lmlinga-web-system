@@ -30,6 +30,22 @@ class EnsureResidentChatbotAccount
             return redirect()->route('chatbot.login');
         }
 
+        // A temporary password that expired during a live session ends the session.
+        if ($account->temporaryPasswordExpired()) {
+            ResidentAuthenticator::clearSession();
+
+            return redirect()->route('chatbot.login');
+        }
+
+        // Forced change: nothing else is reachable until the resident has set their own password.
+        if ($account->holdsTemporaryPassword() && ! $request->routeIs('chatbot.password.change', 'chatbot.password.change.update')) {
+            if ($request->expectsJson()) {
+                abort(403, 'You must change your temporary password first.');
+            }
+
+            return redirect()->route('chatbot.password.change');
+        }
+
         $request->attributes->set('residentAccount', $account);
 
         return $next($request);

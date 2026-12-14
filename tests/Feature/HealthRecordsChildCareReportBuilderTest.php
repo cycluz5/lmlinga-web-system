@@ -66,7 +66,7 @@ class HealthRecordsChildCareReportBuilderTest extends TestCase
         $response->assertSee('data-hrcc-report-age', false);
         $response->assertSee('data-hrcc-report-sex', false);
         $response->assertSee('data-hrcc-export', false);
-        $response->assertSee('Export PDF', false);
+        $response->assertSee('Download File', false);
         $response->assertSee('data-hrcc-report-rows', false);
         $response->assertSee('Grace Ramos', false);
         $response->assertSee('Zone Two Person', false);

@@ -408,16 +408,44 @@ class StaffForgotPasswordTest extends TestCase
         Notification::assertNothingSent();
     }
 
-    public function test_account_with_a_pending_email_verification_gets_no_reset_link(): void
+    public function test_account_holding_a_temporary_password_can_still_request_a_reset_link(): void
     {
         Notification::fake();
-        $pending = $this->createStaff(StaffRole::BHW, ['email' => 'pending.reset@example.test']);
-        app(\App\Services\StaffEmailVerificationService::class)->markPending($pending);
+        $worker = $this->createStaff(StaffRole::BHW, [
+            'email' => 'temp.reset@example.test',
+            'temp_password_issued_at' => now(),
+            'temp_password_expires_at' => now()->addHours(24),
+        ]);
 
         $this->from(route('password.request'))
-            ->post(route('password.email'), ['email' => $pending->email])
-            ->assertSessionHasErrors(['email' => ForgotPasswordController::NOT_ELIGIBLE_MESSAGE]);
+            ->post(route('password.email'), ['email' => $worker->email])
+            ->assertSessionHasNoErrors();
 
-        Notification::assertNothingSent();
+        Notification::assertSentTo($worker, ResetPassword::class);
+    }
+
+    public function test_reset_clears_the_temporary_password_markers(): void
+    {
+        $worker = $this->createStaff(StaffRole::BHW, [
+            'email' => 'temp.clear@example.test',
+            'must_change_password' => true,
+            'temp_password_issued_at' => now(),
+            'temp_password_expires_at' => now()->addHours(24),
+        ]);
+        $token = Password::broker()->createToken($worker);
+
+        $this->post(route('password.update'), $this->resetPayload($worker, $token))
+            ->assertRedirect(route('login'));
+
+        $fresh = $worker->fresh();
+        $this->assertNull($fresh->temp_password_issued_at);
+        $this->assertNull($fresh->temp_password_expires_at);
+        $this->assertFalse($fresh->must_change_password);
+
+        $this->post(route('login.store'), [
+            'email' => $worker->email,
+            'password' => self::NEW_PASSWORD,
+        ])->assertRedirect(route('dashboard'));
+        $this->get(route('dashboard'))->assertOk();
     }
 }

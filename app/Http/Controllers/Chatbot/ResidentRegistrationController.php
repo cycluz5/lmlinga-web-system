@@ -3,17 +3,28 @@
 namespace App\Http\Controllers\Chatbot;
 
 use App\Http\Controllers\Controller;
+use App\Mail\ResidentTemporaryPasswordMail;
 use App\Models\ResidentAccount;
-use App\Services\ResidentRegistrationOtpService;
+use App\Support\TemporaryPassword;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules\Password;
-use Illuminate\View\View;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Throwable;
 
+/**
+ * Resident self-registration. No password is chosen here: the system generates a temporary password,
+ * emails it once, and the resident sets their own password at first login.
+ *
+ * The response is identical for new and already-registered emails so the form cannot be used to
+ * find out who has an account.
+ */
 class ResidentRegistrationController extends Controller
 {
-    public function __construct(private readonly ResidentRegistrationOtpService $otp) {}
+    public const NEUTRAL_MESSAGE = 'If this email can be registered, a temporary password has been sent. Check your inbox.';
+
+    public const DELIVERY_ERROR = 'We could not complete your registration right now. Please try again later.';
 
     public function store(Request $request): RedirectResponse
     {
@@ -24,144 +35,112 @@ class ResidentRegistrationController extends Controller
             'middle_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
             'zone' => ['required', 'in:1,2,3,4,5'],
-            'email' => ['required', 'email', 'max:150', 'unique:resident_accounts,email'],
-            'password' => [
-                'required',
-                'string',
-                Password::min(8)
-                ->letters()
-                ->mixedCase()
-                ->numbers()
-                ->symbols()
-                ->uncompromised(),
-            ],
+            'email' => ['required', 'email', 'max:150'],
         ]);
 
-        if (! ResidentRegistrationOtpService::enabled()) {
-            ResidentAccount::create([
+        $existing = ResidentAccount::query()
+            ->whereRaw('LOWER(email) = ?', [$validated['email']])
+            ->first();
+
+        if ($existing === null) {
+            return $this->createAccount($request, $validated);
+        }
+
+        // Registered with a normal password, or the temporary password is still valid: do nothing.
+        if (! $existing->temporaryPasswordExpired()) {
+            return $this->neutral();
+        }
+
+        return $this->reissue($request, $existing);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function createAccount(Request $request, array $validated): RedirectResponse
+    {
+        $plain = TemporaryPassword::generate();
+
+        try {
+            $account = new ResidentAccount([
                 'first_name' => $validated['first_name'],
                 'middle_name' => $validated['middle_name'],
                 'last_name' => $validated['last_name'],
                 'zone_purok' => $validated['zone'],
                 'email' => $validated['email'],
-                'password' => Hash::make($validated['password']),
             ]);
-
-            return redirect()
-                ->route('chatbot.login')
-                ->with('success', 'Account created successfully. You can now log in.');
+            $account->issueTemporaryPassword($plain);
+            $account->save();
+        } catch (QueryException) {
+            // Lost a race with a parallel registration of the same email: treat as already registered.
+            return $this->neutral();
         }
 
-        $this->otp->start([
-            'first_name' => $validated['first_name'],
-            'middle_name' => $validated['middle_name'],
-            'last_name' => $validated['last_name'],
-            'zone' => $validated['zone'],
-            'email' => $validated['email'],
-            'password_hash' => Hash::make($validated['password']),
-        ]);
+        try {
+            $this->sendMail($account, $plain);
+        } catch (Throwable $e) {
+            Log::warning('resident.temp_password.mail_failed', [
+                'account_id' => $account->getKey(),
+                'reason' => 'create',
+                'exception' => $e::class,
+            ]);
+            $account->delete();
 
-        $result = $this->otp->sendCode($validated['email']);
-
-        if ($result === ResidentRegistrationOtpService::DELIVERY_FAILED) {
-            $this->otp->discard($validated['email']);
-
-            return back()
-                ->withInput($request->except('password'))
-                ->withErrors(['email' => 'We could not send a verification code to this email. Check the address and try again.']);
+            return back()->withInput($request->only('first_name', 'middle_name', 'last_name', 'zone', 'email'))
+                ->withErrors(['email' => self::DELIVERY_ERROR]);
         }
 
-        $this->otp->bindSession($validated['email']);
+        Log::info('resident.temp_password.issued', ['account_id' => $account->getKey(), 'reason' => 'create']);
 
-        $redirect = redirect()->route('chatbot.register.verify');
-
-        return match ($result) {
-            ResidentRegistrationOtpService::SENT => $redirect->with('status', 'We sent a 6-digit code to your email.'),
-            ResidentRegistrationOtpService::COOLDOWN => $redirect->with('status', 'A code was sent a moment ago. Please wait before requesting another.'),
-            default => $redirect->withErrors(['otp' => 'Too many codes were requested for this email. Please try again later.']),
-        };
+        return $this->neutral();
     }
 
-    public function showVerify(): View|RedirectResponse
+    private function reissue(Request $request, ResidentAccount $account): RedirectResponse
     {
-        $email = $this->otp->sessionEmail();
-        if ($email === null) {
-            return redirect()->route('chatbot.register');
+        $previous = [
+            'password' => $account->getRawOriginal('password'),
+            'temp_password_issued_at' => $account->getRawOriginal('temp_password_issued_at'),
+            'temp_password_expires_at' => $account->getRawOriginal('temp_password_expires_at'),
+        ];
+
+        $plain = TemporaryPassword::generate();
+        $account->issueTemporaryPassword($plain);
+        $account->save();
+
+        try {
+            $this->sendMail($account, $plain);
+        } catch (Throwable $e) {
+            Log::warning('resident.temp_password.mail_failed', [
+                'account_id' => $account->getKey(),
+                'reason' => 'reissue',
+                'exception' => $e::class,
+            ]);
+            // Put the old (expired) values back; the undelivered password must not stay valid.
+            $account->getConnection()->table($account->getTable())
+                ->where($account->getKeyName(), $account->getKey())
+                ->update($previous);
+
+            return back()->withInput($request->only('first_name', 'middle_name', 'last_name', 'zone', 'email'))
+                ->withErrors(['email' => self::DELIVERY_ERROR]);
         }
 
-        return view('pages.chatbot.register-verify', [
-            'maskedEmail' => ResidentRegistrationOtpService::maskEmail($email),
-            'expiryMinutes' => ResidentRegistrationOtpService::EXPIRY_MINUTES,
-            'secondsRemaining' => $this->otp->secondsRemaining($email),
-            'cooldownRemaining' => $this->otp->cooldownRemaining($email),
-        ]);
+        Log::info('resident.temp_password.issued', ['account_id' => $account->getKey(), 'reason' => 'reissue']);
+
+        return $this->neutral();
     }
 
-    public function verify(Request $request): RedirectResponse
+    private function sendMail(ResidentAccount $account, string $plain): void
     {
-        $email = $this->otp->sessionEmail();
-        if ($email === null) {
-            return redirect()->route('chatbot.register');
-        }
-
-        $validated = $request->validate([
-            'otp' => ['required', 'string', 'max:12'],
-        ]);
-
-        $result = $this->otp->verify($email, $validated['otp']);
-
-        switch ($result) {
-            case ResidentRegistrationOtpService::VERIFIED:
-                $this->otp->forgetSession();
-
-                return redirect()
-                    ->route('chatbot.login')
-                    ->with('success', 'Email verified, account created. You can now log in.');
-
-            case ResidentRegistrationOtpService::EMAIL_TAKEN:
-                $this->otp->forgetSession();
-
-                return redirect()
-                    ->route('chatbot.register')
-                    ->withErrors(['email' => 'This email is already registered. Please log in instead.']);
-
-            case ResidentRegistrationOtpService::NOT_PENDING:
-                $this->otp->forgetSession();
-
-                return redirect()->route('chatbot.register');
-
-            case ResidentRegistrationOtpService::EXHAUSTED:
-                return back()->withErrors(['otp' => 'Too many incorrect attempts. Request a new code.']);
-
-            default:
-                return back()->withErrors(['otp' => 'That code is incorrect or has expired.']);
-        }
+        Mail::to((string) $account->email)->send(new ResidentTemporaryPasswordMail(
+            residentName: trim($account->first_name.' '.$account->last_name),
+            temporaryPassword: $plain,
+            loginUrl: route('chatbot.login'),
+            expiryHours: TemporaryPassword::expiryHours(),
+        ));
     }
 
-    public function resend(): RedirectResponse
+    private function neutral(): RedirectResponse
     {
-        $email = $this->otp->sessionEmail();
-        if ($email === null) {
-            return redirect()->route('chatbot.register');
-        }
-
-        return match ($this->otp->sendCode($email)) {
-            ResidentRegistrationOtpService::SENT => back()->with('status', 'A new code was sent to your email.'),
-            ResidentRegistrationOtpService::COOLDOWN => back()->withErrors(['otp' => 'Please wait a minute before requesting another code.']),
-            ResidentRegistrationOtpService::SEND_LIMIT => back()->withErrors(['otp' => 'Too many codes were requested for this email. Please try again later.']),
-            ResidentRegistrationOtpService::DELIVERY_FAILED => back()->withErrors(['otp' => 'We could not send the code. Please try again.']),
-            default => redirect()->route('chatbot.register'),
-        };
-    }
-
-    public function cancel(): RedirectResponse
-    {
-        $email = $this->otp->sessionEmail();
-        if ($email !== null) {
-            $this->otp->discard($email);
-        }
-        $this->otp->forgetSession();
-
-        return redirect()->route('chatbot.register');
+        return redirect()->route('chatbot.login')->with('success', self::NEUTRAL_MESSAGE);
     }
 }

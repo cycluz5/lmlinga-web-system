@@ -2,15 +2,14 @@
 
 namespace Tests\Feature;
 
-use App\Mail\ResidentRegistrationOtpMail;
+use App\Http\Controllers\Chatbot\ResidentRegistrationController;
+use App\Mail\ResidentTemporaryPasswordMail;
 use App\Models\RecordRequest;
 use App\Models\ResidentAccount;
-use App\Models\ResidentRegistrationVerification;
 use App\Support\ResidentAuthenticator;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
@@ -45,38 +44,39 @@ class ChatbotRegisterAndMainHouseholdUiTest extends TestCase
         $this->assertStringContainsString('name="_token"', $html);
     }
 
-    public function test_successful_registration_sends_code_and_creates_account_only_after_verification(): void
+    public function test_register_form_has_no_password_fields_and_explains_temporary_password(): void
+    {
+        $html = $this->get(route('chatbot.register'))->assertOk()->getContent();
+
+        $this->assertStringNotContainsString('name="password"', $html);
+        $this->assertStringNotContainsString('password_confirmation', $html);
+        $this->assertStringContainsString('We will email you a temporary password', $html);
+        $this->assertStringContainsString('You will set your own password the first time you sign in', $html);
+    }
+
+    public function test_successful_registration_creates_account_and_emails_temporary_password(): void
     {
         ClientTestingErdSchema::ensure();
         Mail::fake();
 
-        $response = $this->post(route('chatbot.register.store'), [
+        $this->post(route('chatbot.register.store'), [
             'first_name' => 'Ana',
             'middle_name' => 'B',
             'last_name' => 'Cruz',
             'zone' => '2',
             'email' => 'new.resident@example.test',
-            'password' => 'SafePassw0rd!x',
-        ]);
-
-        $response->assertRedirect(route('chatbot.register.verify'));
-        Mail::assertSent(ResidentRegistrationOtpMail::class);
-        $this->assertSame(0, ResidentAccount::query()->where('email', 'new.resident@example.test')->count());
-
-        ResidentRegistrationVerification::query()
-            ->where('email', 'new.resident@example.test')
-            ->update(['code_hash' => Hash::make('123456'), 'expires_at' => now()->addMinutes(5)]);
-
-        $this->post(route('chatbot.register.verify.submit'), ['otp' => '123456'])
+        ])
             ->assertRedirect(route('chatbot.login'))
-            ->assertSessionHas('success', 'Email verified, account created. You can now log in.');
+            ->assertSessionHas('success', ResidentRegistrationController::NEUTRAL_MESSAGE);
 
+        Mail::assertSent(ResidentTemporaryPasswordMail::class, 1);
         $this->assertSame(1, ResidentAccount::query()->where('email', 'new.resident@example.test')->count());
     }
 
-    public function test_duplicate_email_registration_still_fails_unique_validation(): void
+    public function test_duplicate_email_registration_gets_the_neutral_response_and_changes_nothing(): void
     {
         ClientTestingErdSchema::ensure();
+        Mail::fake();
 
         DB::table('resident_accounts')->insert([
             'first_name' => 'Existing',
@@ -96,11 +96,11 @@ class ChatbotRegisterAndMainHouseholdUiTest extends TestCase
                 'last_name' => 'Cruz',
                 'zone' => '2',
                 'email' => 'taken@example.test',
-                'password' => 'SafePassw0rd!x',
             ])
-            ->assertRedirect(route('chatbot.register'))
-            ->assertSessionHasErrors('email');
+            ->assertRedirect(route('chatbot.login'))
+            ->assertSessionHasNoErrors();
 
+        Mail::assertNothingSent();
         $this->assertSame(1, ResidentAccount::query()->where('email', 'taken@example.test')->count());
     }
 

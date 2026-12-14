@@ -82,6 +82,10 @@
                 && $authId !== null
                 && (int) $worker['id'] !== (int) $authId
                 && preg_match('/^[0-9]+$/', (string) $worker['id']) === 1;
+            $canSendTempPassword = $isActive
+                && $authId !== null
+                && (int) $worker['id'] !== (int) $authId
+                && preg_match('/^[0-9]+$/', (string) $worker['id']) === 1;
             $canActivate = $isInactive
                 && $roleMachine !== \App\Support\StaffRole::ADMIN
                 && preg_match('/^[0-9]+$/', (string) $worker['id']) === 1;
@@ -310,6 +314,13 @@
                     </dl>
                 </section>
 
+                <div class="lml-hw-view__temp-password">
+                    @include('pages.user-management.partials.temp-password-status', ['worker' => $worker])
+                    @error('hw_password')
+                        <p class="lml-form-error" role="alert">{{ $message }}</p>
+                    @enderror
+                </div>
+
                 <div class="lml-hw-view__actions">
                     <a
                         href="{{ route('user-management.health-workers.edit', ['id' => $worker['id']]) }}"
@@ -318,6 +329,9 @@
                     >
                         Edit Account Details
                     </a>
+                    @if ($canSendTempPassword)
+                        @include('pages.user-management.partials.temp-password-button', ['worker' => $worker, 'buttonClass' => 'lml-hw-view__btn lml-hw-view__btn--edit lml-focus-ring'])
+                    @endif
                     @if ($canDeactivate)
                         <button
                             type="button"

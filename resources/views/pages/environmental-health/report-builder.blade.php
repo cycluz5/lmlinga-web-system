@@ -123,7 +123,7 @@
                     @if (count($reportPreviewRows ?? []) === 0) data-export-empty="1" aria-disabled="true" tabindex="-1" role="link" data-export-href="{{ $exportBase }}?format=pdf" @else href="{{ $exportBase }}?format=pdf" @endif
                 >
                     <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
-                    <span>Export PDF</span>
+                    <span>Download File</span>
                 </a>
             </div>
         </div>

@@ -12,8 +12,9 @@ use Illuminate\Contracts\Validation\ValidationRule;
  * Rejects addresses whose domain has no mail server: no MX record and no A/AAAA fallback ("name@gmial.co",
  * "name@no-such-domain.test"). For Gmail it also asks Gmail's mail server whether the mailbox exists
  * (SmtpMailboxProbe, nothing is sent) and rejects "does not exist". When that question cannot be answered the
- * address is accepted and the emailed one-time code the worker must enter before first use
- * (StaffEmailVerificationService) remains the final proof.
+ * address is accepted. This is only a best-effort check of the mailbox: there is no email code step, so a
+ * mistyped but deliverable-looking address would still receive the emailed temporary password (which expires
+ * and must be replaced at first login).
  *
  * - $unchangedEmail: an address already stored for this account is not re-checked, so older accounts can still
  *   have their other details edited.

@@ -58,7 +58,9 @@ class AdminHealthWorkerErdCreateUpdateTest extends TestCase
         $this->assertSame('Worker', $row->last_name);
         $this->assertSame('09171112222', $row->mobile_number);
         $this->assertSame('erd.new.worker', $row->username);
-        $this->assertTrue(Hash::check('TempPass!123', (string) $row->password));
+        $this->assertFalse(Hash::check('TempPass!123', (string) $row->password), 'typed passwords are ignored; the system generates one');
+        $this->assertNotNull($row->temp_password_issued_at);
+        $this->assertNotNull($row->temp_password_expires_at);
 
         $this->assertNull($row->suffix);
         $this->assertNull($row->sex);
