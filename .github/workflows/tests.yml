@@ -40,6 +40,19 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      # Pages render @vite(...), which needs public/build/manifest.json. Without a build every
+      # page request in the feature tests fails with ViteManifestNotFoundException (HTTP 500).
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Build frontend assets
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
       - name: Prepare environment
         run: |
           cp .env.example .env
