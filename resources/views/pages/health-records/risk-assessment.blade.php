@@ -24,6 +24,8 @@
         $hasRecords = $totalUnfiltered > 0;
         $currentYear = (string) ($summary['this_year_label'] ?? now()->format('Y'));
         $currentMonth = now()->format('m');
+        $pending = $pending ?? [];
+        $pendingCount = $pendingCount ?? count($pending);
     @endphp
 
     <div
@@ -34,6 +36,7 @@
         data-has-records="{{ $hasRecords ? '1' : '0' }}"
         data-current-year="{{ $currentYear }}"
         data-current-month="{{ $currentMonth }}"
+        data-pending-count="{{ $pendingCount }}"
         data-export-url="{{ route('health-records.risk-assessment.report-builder') }}"
     >
         <div class="lml-hr-risk__panel">
@@ -94,6 +97,23 @@
                         <p class="lml-hr-risk__card-value" data-ra-stat="this-month">{{ $summary['this_month'] }}</p>
                     </div>
                 </article>
+                <button
+                    type="button"
+                    class="lml-hr-risk__card lml-hr-risk__card--pending lml-focus-ring"
+                    data-hr-ra-pending-toggle
+                    aria-pressed="false"
+                    aria-controls="lml-hr-ra-pending"
+                >
+                    <span class="lml-hr-risk__card-body">
+                        <span class="lml-hr-risk__card-label">
+                            Pending This Year
+                            <span class="lml-hr-risk__card-sublabel">
+                                (not yet assessed in {{ $summary['this_year_label'] }})
+                            </span>
+                        </span>
+                        <span class="lml-hr-risk__card-value" data-ra-stat="pending">{{ $pendingCount }}</span>
+                    </span>
+                </button>
             </div>
 
             <div
@@ -109,6 +129,8 @@
                         id="lml-hr-ra-search"
                         class="lml-hr-risk__search-input lml-focus-ring"
                         data-hr-ra-search
+                        data-filter-control
+                        @if (! $hasRecords) disabled aria-disabled="true" @endif
                         placeholder="Search Name"
                         autocomplete="off"
                     >
@@ -120,6 +142,8 @@
                         id="lml-hr-ra-zone"
                         class="lml-hr-risk__select lml-focus-ring"
                         data-hr-ra-zone
+                        data-filter-control
+                        @if (! $hasRecords) disabled aria-disabled="true" @endif
                     >
                         <option value="all">All Zones</option>
                         @foreach ($zones as $zone)
@@ -129,12 +153,14 @@
                     <i class="bi bi-chevron-down lml-hr-risk__select-icon" aria-hidden="true"></i>
                 </div>
 
-                <div class="lml-hr-risk__select-wrap">
+                <div class="lml-hr-risk__select-wrap" data-hr-ra-period-filter>
                     <label class="visually-hidden" for="lml-hr-ra-year">Filter by year</label>
                     <select
                         id="lml-hr-ra-year"
                         class="lml-hr-risk__select lml-focus-ring"
                         data-hr-ra-year
+                        data-filter-control
+                        @if (! $hasRecords) disabled aria-disabled="true" @endif
                     >
                         <option value="all">All Years</option>
                         @foreach ($years as $year)
@@ -144,12 +170,14 @@
                     <i class="bi bi-chevron-down lml-hr-risk__select-icon" aria-hidden="true"></i>
                 </div>
 
-                <div class="lml-hr-risk__select-wrap">
+                <div class="lml-hr-risk__select-wrap" data-hr-ra-period-filter>
                     <label class="visually-hidden" for="lml-hr-ra-month">Filter by month</label>
                     <select
                         id="lml-hr-ra-month"
                         class="lml-hr-risk__select lml-focus-ring"
                         data-hr-ra-month
+                        data-filter-control
+                        @if (! $hasRecords) disabled aria-disabled="true" @endif
                     >
                         <option value="all">Month</option>
                         @foreach ($months as $monthOption)
@@ -206,6 +234,7 @@
                                     data-year="{{ $row['year'] }}"
                                     data-month="{{ $row['month'] ?? '' }}"
                                     data-row-key="{{ $row['key'] }}"
+                                    data-resident-id="{{ $row['_resident_id'] ?? '' }}"
                                     data-member-id="{{ $row['member_id'] }}"
                                     data-birthday="{{ $row['birthday_iso'] ?? '' }}"
                                 >
@@ -268,6 +297,72 @@
                         Try adjusting search, zone, year, or month.
                     </p>
                 </div>
+                <section
+                    class="lml-hr-risk__pending"
+                    id="lml-hr-ra-pending"
+                    data-hr-ra-pending
+                    aria-labelledby="lml-hr-ra-pending-heading"
+                    hidden
+                >
+                    <div class="lml-hr-risk__pending-bar">
+                        <h3 class="visually-hidden" id="lml-hr-ra-pending-heading">Pending assessment</h3>
+                        <p
+                            class="lml-hr-risk__pending-status"
+                            data-hr-ra-pending-status
+                            role="status"
+                            aria-live="polite"
+                        >Showing {{ $pendingCount }} residents who still need an assessment this year</p>
+                        <button type="button" class="lml-hr-risk__pending-back lml-focus-ring" data-hr-ra-pending-back>
+                            Back to assessed records
+                        </button>
+                    </div>
+                    @if ($pendingCount > 0)
+                        <div class="lml-hr-risk__pending-scroll" tabindex="0">
+                            <table class="lml-hr-risk__pending-table">
+                                <caption class="visually-hidden">Residents who still need a risk assessment this year.</caption>
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Name</th>
+                                        <th scope="col">Age</th>
+                                        <th scope="col">Zone</th>
+                                        <th scope="col">Last assessed</th>
+                                        <th scope="col"><span class="visually-hidden">Action</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody data-lml-paginate="hr-ra-pending-row" data-lml-paginate-label="residents">
+                                    @foreach ($pending as $person)
+                                        <tr
+                                            data-hr-ra-pending-row
+                                            data-name="{{ strtolower($person['full_name']) }}"
+                                            data-zone="{{ $person['zone'] }}"
+                                        >
+                                            <th scope="row" class="lml-hr-risk__cell">{{ $person['full_name'] }}</th>
+                                            <td class="lml-hr-risk__cell">{{ $person['age'] }}</td>
+                                            <td class="lml-hr-risk__cell">{{ $person['zone'] !== '' ? $person['zone'] : '—' }}</td>
+                                            <td class="lml-hr-risk__cell">{{ $person['last_assessed'] }}</td>
+                                            <td class="lml-hr-risk__cell lml-hr-risk__cell--action">
+                                                <a
+                                                    href="{{ $person['create_url'] }}"
+                                                    class="lml-hr-risk__pending-link lml-focus-ring"
+                                                    aria-label="Start assessment for {{ $person['full_name'] }}"
+                                                >Start assessment</a>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @endif
+                    <div class="lml-hr-risk__empty" data-hr-ra-pending-empty role="status" @if ($pendingCount > 0) hidden @endif>
+                        <div class="lml-hr-risk__empty-icon" aria-hidden="true"><i class="bi bi-check2-circle"></i></div>
+                        <p class="lml-hr-risk__empty-title" data-hr-ra-pending-empty-none @if ($pendingCount > 0) hidden @endif>
+                            Everyone eligible has been assessed this year.
+                        </p>
+                        <p class="lml-hr-risk__empty-title" data-hr-ra-pending-empty-filtered hidden>
+                            No pending residents match the search or zone.
+                        </p>
+                    </div>
+                </section>
             </div>
         </div>
     </div>

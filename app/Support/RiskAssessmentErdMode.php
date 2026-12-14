@@ -150,6 +150,7 @@ final class RiskAssessmentErdMode
                 'agitated' => 'is_agitated',
                 'eye_injury' => 'eye_injury',
                 'weakness_numbness' => 'weakness_body',
+                'others' => 'others',
                 'none' => 'no_red_flags',
             ],
             'past_medical' => [
@@ -164,6 +165,7 @@ final class RiskAssessmentErdMode
                 'previous_surgical' => 'surgical_history',
                 'thyroid' => 'thyroid_disorders',
                 'allergies' => 'allergies',
+                'others' => 'others',
                 'none' => 'none_past_medical',
             ],
             'family_history' => [
@@ -178,6 +180,7 @@ final class RiskAssessmentErdMode
                 'family_tb' => 'tb',
                 'mental_neuro_substance' => 'mental_problem',
                 'copd' => 'copd',
+                'others' => 'others',
                 'none' => 'none_family_history',
             ],
             default => [],

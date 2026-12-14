@@ -42,3 +42,17 @@
 a[data-export-trigger][data-export-empty='1'] {
     cursor: not-allowed !important;
 }
+
+/* Search / filter controls with nothing to filter: inert gray (re-enabled server-side once records exist). */
+[data-filter-control]:disabled,
+[data-filter-control][aria-disabled='true'] {
+    background: #e5e7eb !important;
+    border-color: #d1d5db !important;
+    color: #6b7280 !important;
+    cursor: not-allowed !important;
+    opacity: 1 !important;
+}
+
+[data-filter-control]:disabled::placeholder {
+    color: #9ca3af !important;
+}

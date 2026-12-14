@@ -54,6 +54,8 @@ final class AtRestColumns
             'mental_problem' => self::FLAG,
             'copd' => self::FLAG,
             'none_family_history' => self::FLAG,
+            'others' => self::FLAG,
+            'others_specify' => self::NOTE,
         ],
         'past_medical_history' => [
             'hypertension' => self::FLAG,
@@ -68,6 +70,8 @@ final class AtRestColumns
             'thyroid_disorders' => self::FLAG,
             'allergies' => self::FLAG,
             'none_past_medical' => self::FLAG,
+            'others' => self::FLAG,
+            'others_specify' => self::NOTE,
         ],
         'red_flags_assessment' => [
             'chest_pain' => self::FLAG,
@@ -83,6 +87,8 @@ final class AtRestColumns
             'eye_injury' => self::FLAG,
             'weakness_body' => self::FLAG,
             'no_red_flags' => self::FLAG,
+            'others' => self::FLAG,
+            'others_specify' => self::NOTE,
         ],
         'visual_screening' => [
             'no_screening_past_year' => self::FLAG,

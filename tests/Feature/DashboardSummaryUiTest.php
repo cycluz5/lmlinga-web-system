@@ -134,10 +134,10 @@ class DashboardSummaryUiTest extends TestCase
         preg_match_all('/data-dash-count="([^"]+)"/', $html, $matches);
         $keys = $matches[1] ?? [];
 
-        $this->assertCount(4, $keys);
+        $this->assertCount(5, $keys);
         $this->assertSame(array_unique($keys), $keys);
         $this->assertSame(
-            ['households', 'residents', 'nhts', 'non-nhts'],
+            ['households', 'residents', 'nhts', 'non-nhts', 'pending-risk-assessment'],
             $keys
         );
         $this->assertStringContainsString('data-dash-panel="map"', $html);

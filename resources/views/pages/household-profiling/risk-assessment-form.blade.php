@@ -215,6 +215,45 @@
                             <p>{{ $errors->first() }}</p>
                         </div>
                     @endif
+
+                    @unless ($isView)
+                        @php
+                            $incompleteSections = collect(session('incomplete_sections', []))->values();
+                            $incompleteFirst = $incompleteSections->first();
+                        @endphp
+                        <input type="hidden" name="acknowledge_incomplete" value="0" data-risk-assess-acknowledge>
+                        <div
+                            class="lml-risk-assess__incomplete"
+                            data-risk-assess-incomplete
+                            data-initial-step="{{ (int) session('incomplete_step', 1) }}"
+                            role="alert"
+                            tabindex="-1"
+                            @if ($incompleteSections->isEmpty()) hidden @endif
+                        >
+                            <p class="lml-risk-assess__incomplete-text">
+                                <strong>Some sections are empty:</strong>
+                                <span data-risk-assess-incomplete-list>{{ $incompleteSections->pluck('label')->implode(', ') }}</span>.
+                                Go to the first empty section to complete it, or save the assessment as it is.
+                            </p>
+                            <div class="lml-risk-assess__incomplete-actions">
+                                <button
+                                    type="button"
+                                    class="lml-risk-assess__btn lml-risk-assess__btn--next lml-focus-ring"
+                                    data-risk-assess-incomplete-goto
+                                    data-step="{{ (int) session('incomplete_step', 1) }}"
+                                >
+                                    Go to <span data-risk-assess-incomplete-goto-label>{{ $incompleteFirst['label'] ?? '' }}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    class="lml-risk-assess__btn lml-risk-assess__btn--back lml-focus-ring"
+                                    data-risk-assess-incomplete-save
+                                >
+                                    Save anyway
+                                </button>
+                            </div>
+                        </div>
+                    @endunless
                     {{-- Step 1: Red Flag Assessment --}}
                     <fieldset
                         class="lml-risk-assess__step"
@@ -259,9 +298,13 @@
                                             @checked($selected('red_flags', $key))
                                             @disabled($isView)
                                             @if ($key === 'none') data-risk-assess-none @endif
+                                            @if ($key === 'others') data-risk-assess-others-toggle @endif
                                         >
                                         <span>{{ $label }}</span>
                                     </label>
+                                    @if ($key === 'others')
+                                        @include('pages.household-profiling.partials.risk-assessment-others', ['group' => 'red_flags', 'value' => $inputValue('red_flags_others'), 'show' => $selected('red_flags', 'others'), 'isView' => $isView])
+                                    @endif
                                 @endforeach
                             </div>
                         </div>
@@ -311,9 +354,13 @@
                                             class="lml-focus-ring"
                                             @checked($selected('past_medical', $key))
                                             @disabled($isView)
+                                            @if ($key === 'others') data-risk-assess-others-toggle @endif
                                         >
                                         <span>{{ $label }}</span>
                                     </label>
+                                    @if ($key === 'others')
+                                        @include('pages.household-profiling.partials.risk-assessment-others', ['group' => 'past_medical', 'value' => $inputValue('past_medical_others'), 'show' => $selected('past_medical', 'others'), 'isView' => $isView])
+                                    @endif
                                 @endforeach
                             </div>
 
@@ -375,9 +422,13 @@
                                             @checked($selected('family_history', $key))
                                             @disabled($isView)
                                             @if ($key === 'none') data-risk-assess-none @endif
+                                            @if ($key === 'others') data-risk-assess-others-toggle @endif
                                         >
                                         <span>{{ $label }}</span>
                                     </label>
+                                    @if ($key === 'others')
+                                        @include('pages.household-profiling.partials.risk-assessment-others', ['group' => 'family_history', 'value' => $inputValue('family_history_others'), 'show' => $selected('family_history', 'others'), 'isView' => $isView])
+                                    @endif
                                 @endforeach
                             </div>
                         </div>

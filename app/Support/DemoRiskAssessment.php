@@ -270,6 +270,7 @@ final class DemoRiskAssessment
                     'eye_injury' => 'Eye Injury/Foreign Body on the eye',
                     'severe_injuries' => 'Severe Injuries',
                     'weakness_numbness' => 'Weakness/Numbness on arm or left in one side of the body',
+                    'others' => 'Others',
                     'none' => 'None of the listed conditions were experienced',
                 ],
             ],
@@ -289,6 +290,7 @@ final class DemoRiskAssessment
                     'thyroid' => 'Thyroid Disorder',
                     'kidney' => 'Kidney Disorder',
                     'allergies' => 'Allergies',
+                    'others' => 'Others',
                 ],
                 'none' => 'None of the listed conditions were experienced',
             ],
@@ -308,6 +310,7 @@ final class DemoRiskAssessment
                     'family_tb' => 'Family Member with TB (Past 5 Years)',
                     'mental_neuro_substance' => 'Mental, Neurological, or Substance Use Disorder',
                     'copd' => 'COPD (Chronic Obstructive Pulmonary Disease)',
+                    'others' => 'Others',
                     'none' => 'None of the listed conditions were experienced',
                 ],
             ],
@@ -359,6 +362,35 @@ final class DemoRiskAssessment
             'physical_activity' => array_keys($fields['physical_activity']),
             default => [],
         };
+    }
+
+    /**
+     * Checkbox groups that offer an "Others" option with a typed specify box.
+     *
+     * @return list<string>
+     */
+    public static function groupsWithOthers(): array
+    {
+        return ['red_flags', 'past_medical', 'family_history'];
+    }
+
+    public static function othersTextKey(string $group): string
+    {
+        return $group.'_others';
+    }
+
+    /**
+     * Trimmed "Please specify" text; null unless Others is ticked.
+     */
+    public static function normalizeOthersText(mixed $selected, mixed $text): ?string
+    {
+        if (! is_array($selected) || ! in_array('others', $selected, true)) {
+            return null;
+        }
+
+        $clean = is_string($text) || is_numeric($text) ? trim((string) $text) : '';
+
+        return $clean === '' ? null : $clean;
     }
 
     /**
@@ -441,21 +473,9 @@ final class DemoRiskAssessment
     public static function sectionPayloadToPatch(string $section, array $payload): ?array
     {
         return match ($section) {
-            self::SECTION_RED_FLAGS => [
-                'red_flags' => self::applyNoneExclusive(
-                    self::filterAllowedList($payload['red_flags'] ?? [], 'red_flags')
-                ),
-            ],
-            self::SECTION_PAST_MEDICAL => [
-                'past_medical' => self::applyNoneExclusive(
-                    self::filterAllowedList($payload['past_medical'] ?? [], 'past_medical')
-                ),
-            ],
-            self::SECTION_FAMILY_HISTORY => [
-                'family_history' => self::applyNoneExclusive(
-                    self::filterAllowedList($payload['family_history'] ?? [], 'family_history')
-                ),
-            ],
+            self::SECTION_RED_FLAGS => self::historyPatch($payload, 'red_flags'),
+            self::SECTION_PAST_MEDICAL => self::historyPatch($payload, 'past_medical'),
+            self::SECTION_FAMILY_HISTORY => self::historyPatch($payload, 'family_history'),
             self::SECTION_LIFESTYLE => [
                 'tobacco' => self::nullableAllowedScalar($payload['tobacco'] ?? null, 'tobacco') ?? '',
                 'alcohol' => self::nullableAllowedScalar($payload['alcohol'] ?? null, 'alcohol') ?? '',
@@ -468,6 +488,25 @@ final class DemoRiskAssessment
             self::SECTION_PHYSICAL => self::physicalPayloadToPatch($payload),
             default => null,
         };
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private static function historyPatch(array $payload, string $group): array
+    {
+        $list = self::applyNoneExclusive(
+            self::filterAllowedList($payload[$group] ?? [], $group)
+        );
+
+        return [
+            $group => $list,
+            self::othersTextKey($group) => self::normalizeOthersText(
+                $list,
+                $payload[self::othersTextKey($group)] ?? null
+            ),
+        ];
     }
 
     /**

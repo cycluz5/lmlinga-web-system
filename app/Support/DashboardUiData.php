@@ -69,6 +69,15 @@ final class DashboardUiData
                 'value' => $counts['nonNhts'],
                 'icon' => 'bi-person-lines-fill',
             ],
+            [
+                'key' => 'pending-risk-assessment',
+                'label' => 'Pending Risk Assessment',
+                'value' => (int) ($stats['pending_risk_assessment'] ?? DashboardStatistics::pendingRiskAssessment()),
+                'icon' => 'bi-clipboard2-pulse',
+                'tone' => 'warning',
+                'caption' => 'Residents not yet assessed this year',
+                'href' => route('health-records.risk-assessment.index', ['view' => 'pending']),
+            ],
         ];
     }
 

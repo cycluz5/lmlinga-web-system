@@ -132,6 +132,7 @@ class HouseholdProfilingRiskAssessmentErdPersistenceTest extends TestCase
     private function validPayload(array $overrides = []): array
     {
         return array_merge([
+            'acknowledge_incomplete' => 1,
             'tobacco' => 'never',
             'alcohol' => 'light',
             'dietary' => 'yes',
@@ -357,6 +358,10 @@ class HouseholdProfilingRiskAssessmentErdPersistenceTest extends TestCase
         foreach (['red_flags_assessment', 'past_medical_history', 'family_history'] as $table) {
             $child = DB::table($table)->first();
             foreach (AtRestColumns::columns($table) as $column) {
+                // others_specify is free text and stays NULL unless Others was ticked.
+                if ($column === 'others_specify' && $child->{$column} === null) {
+                    continue;
+                }
                 $this->assertTrue(AtRestNarrativeField::isSealed($child->{$column}), "{$table}.{$column} should be sealed");
             }
         }
@@ -1266,5 +1271,110 @@ class HouseholdProfilingRiskAssessmentErdPersistenceTest extends TestCase
 
         $this->assertSame(0, DB::table('risk_assessment')->count());
         $this->assertSame(0, DB::table('red_flags_assessment')->count());
+    }
+
+    // ---- "Others" with a typed Please specify (ERD child tables) ----
+
+    /**
+     * @return array{household: Household, resident: Resident}
+     */
+    private function seedOthersMember(): array
+    {
+        $household = Household::factory()->create(['household_no' => 'HH-941', 'zone' => 'Zone 1']);
+        $resident = Resident::factory()->create([
+            'household_id' => $household->id,
+            'member_no' => 'MB-941',
+            'first_name' => 'Erda',
+            'last_name' => 'Others',
+            'birthday' => '1990-05-01',
+            'sex' => 'Female',
+        ]);
+
+        return compact('household', 'resident');
+    }
+
+    public function test_erd_others_text_round_trips_sealed_for_all_three_groups(): void
+    {
+        $this->provisionErdRiskAssessmentTable();
+        ['household' => $household, 'resident' => $resident] = $this->seedOthersMember();
+        $this->authenticateStaffUser();
+
+        $this->post($this->storeRoute($household, $resident), $this->validPayload([
+            'red_flags' => ['chest_pain', 'others'],
+            'red_flags_others' => 'Nosebleed',
+            'past_medical' => ['others'],
+            'past_medical_others' => 'Gout',
+            'family_history' => ['others'],
+            'family_history_others' => 'Lupus',
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+
+        foreach (['red_flags_assessment' => 'Nosebleed', 'past_medical_history' => 'Gout', 'family_history' => 'Lupus'] as $table => $text) {
+            $raw = DB::table($table)->first();
+            $this->assertTrue(AtRestNarrativeField::isSealed($raw->others), "{$table}.others should be sealed");
+            $this->assertTrue(AtRestNarrativeField::isSealed($raw->others_specify), "{$table}.others_specify should be sealed");
+            $this->assertStringNotContainsString($text, (string) $raw->others_specify);
+            $this->assertSame($text, AtRestRecord::openRow($table, $raw)->others_specify);
+        }
+
+        $presentation = app(RiskAssessmentService::class)->findPresentationForResident($resident, 'RA-001');
+        $this->assertSame(['chest_pain', 'others'], $presentation['red_flags']);
+        $this->assertSame(['others'], $presentation['past_medical']);
+        $this->assertSame(['others'], $presentation['family_history']);
+        $this->assertSame('Nosebleed', $presentation['red_flags_others']);
+        $this->assertSame('Gout', $presentation['past_medical_others']);
+        $this->assertSame('Lupus', $presentation['family_history_others']);
+    }
+
+    public function test_erd_others_requires_text_and_text_is_dropped_when_unticked_or_none(): void
+    {
+        $this->provisionErdRiskAssessmentTable();
+        ['household' => $household, 'resident' => $resident] = $this->seedOthersMember();
+        $this->authenticateStaffUser();
+
+        $this->post($this->storeRoute($household, $resident), $this->validPayload([
+            'past_medical' => ['others'],
+        ]))->assertSessionHasErrors(['past_medical_others' => 'Please specify the others.']);
+        $this->assertSame(0, DB::table('risk_assessment')->count());
+
+        $this->post($this->storeRoute($household, $resident), $this->validPayload([
+            'red_flags' => ['seizure'],
+            'red_flags_others' => 'Ignored',
+            'family_history' => ['others', 'none'],
+            'family_history_others' => 'Ignored too',
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+
+        $presentation = app(RiskAssessmentService::class)->findPresentationForResident($resident, 'RA-001');
+        $this->assertSame(['seizure'], $presentation['red_flags']);
+        $this->assertSame('', $presentation['red_flags_others']);
+        $this->assertSame(['none'], $presentation['family_history']);
+        $this->assertSame('', $presentation['family_history_others']);
+    }
+
+    public function test_erd_section_update_sets_and_clears_others_text(): void
+    {
+        $this->provisionErdRiskAssessmentTable();
+        ['household' => $household, 'resident' => $resident] = $this->seedOthersMember();
+        $this->authenticateStaffUser();
+
+        $this->post($this->storeRoute($household, $resident), $this->validPayload())->assertRedirect();
+
+        foreach (['red_flags' => 'red-flags', 'past_medical' => 'past-medical', 'family_history' => 'family-history'] as $group => $slug) {
+            $url = $this->sectionUpdateRoute($household, $resident, 'RA-001', $slug);
+
+            $this->put($url, [$group => ['others']])
+                ->assertSessionHasErrors([$group.'_others' => 'Please specify the others.']);
+
+            $this->put($url, [$group => ['others'], $group.'_others' => 'Typed '.$group])
+                ->assertRedirect()->assertSessionHasNoErrors();
+            $presentation = app(RiskAssessmentService::class)->findPresentationForResident($resident, 'RA-001');
+            $this->assertSame(['others'], $presentation[$group]);
+            $this->assertSame('Typed '.$group, $presentation[$group.'_others']);
+
+            $this->put($url, [$group => ['none'], $group.'_others' => 'Typed '.$group])
+                ->assertRedirect()->assertSessionHasNoErrors();
+            $presentation = app(RiskAssessmentService::class)->findPresentationForResident($resident, 'RA-001');
+            $this->assertSame(['none'], $presentation[$group]);
+            $this->assertSame('', $presentation[$group.'_others']);
+        }
     }
 }

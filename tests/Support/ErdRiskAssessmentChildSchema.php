@@ -39,6 +39,8 @@ final class ErdRiskAssessmentChildSchema
             $table->boolean('eye_injury')->default(false);
             $table->boolean('weakness_body')->default(false);
             $table->boolean('no_red_flags')->default(false);
+            $table->boolean('others')->default(false);
+            $table->text('others_specify')->nullable();
             $table->timestamps();
         });
 
@@ -57,6 +59,8 @@ final class ErdRiskAssessmentChildSchema
             $table->boolean('thyroid_disorders')->default(false);
             $table->boolean('allergies')->default(false);
             $table->boolean('none_past_medical')->default(false);
+            $table->boolean('others')->default(false);
+            $table->text('others_specify')->nullable();
             $table->timestamps();
         });
 
@@ -75,6 +79,8 @@ final class ErdRiskAssessmentChildSchema
             $table->boolean('mental_problem')->default(false);
             $table->boolean('copd')->default(false);
             $table->boolean('none_family_history')->default(false);
+            $table->boolean('others')->default(false);
+            $table->text('others_specify')->nullable();
             $table->timestamps();
         });
     }

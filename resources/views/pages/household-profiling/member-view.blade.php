@@ -371,7 +371,10 @@
 
                             @if ($riskAssessmentUrl)
                                 <li class="lml-hh-member-view__record">
-                                    <span>Risk Assessment</span>
+                                    <span class="lml-ra-yearly-flag-wrap">
+                                        <span>Risk Assessment</span>
+                                        @include('pages.household-profiling.partials.risk-assessment-yearly-flag', ['yearly' => $riskAssessmentYearly ?? null])
+                                    </span>
                                     @if ($riskAssessmentEligible)
                                         <a
                                             href="{{ $riskAssessmentUrl }}"

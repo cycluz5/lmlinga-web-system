@@ -224,6 +224,53 @@ class HealthRecordsRiskAssessmentReportBuilderTest extends TestCase
         $this->assertStringNotContainsString('Haziel Santos', $filtered->getContent());
     }
 
+    public function test_others_cells_show_the_typed_text_and_never_the_bare_word(): void
+    {
+        $this->createAssessment('Olivia Others', 'Zone 5', '2026-09-12', [
+            'red_flags' => ['others'],
+            'red_flags_others' => 'Nosebleed',
+            'past_medical' => ['hypertension', 'others'],
+            'past_medical_others' => 'Gout',
+            'family_history' => ['others'],
+            'family_history_others' => 'Lupus',
+        ]);
+        $this->createAssessment('Nora Noothers', 'Zone 5', '2026-09-12', [
+            'red_flags' => ['chest_pain'],
+            'past_medical' => ['none'],
+            'family_history' => ['none'],
+        ]);
+
+        $rows = collect(HealthRecordsRiskAssessment::detailedExportRows())->keyBy('full_name');
+        $this->assertSame('Others: Nosebleed', $rows['Olivia Others']['rf_others']);
+        $this->assertSame('Others: Gout', $rows['Olivia Others']['pmh_others']);
+        $this->assertSame('Yes', $rows['Olivia Others']['pmh_hypertension']);
+        $this->assertSame('Others: Lupus', $rows['Olivia Others']['fh_others']);
+        $this->assertSame('', $rows['Nora Noothers']['rf_others']);
+        $this->assertSame('', $rows['Nora Noothers']['pmh_others']);
+        $this->assertSame('', $rows['Nora Noothers']['fh_others']);
+
+        $fieldKeys = [];
+        foreach (HealthRecordsRiskAssessment::columnPages() as $page) {
+            foreach ($page['sections'] as $section) {
+                $fieldKeys = array_merge($fieldKeys, array_column($section['fields'], 'key'));
+            }
+        }
+        foreach (['rf_others', 'pmh_others', 'fh_others'] as $key) {
+            $this->assertContains($key, $fieldKeys);
+        }
+
+        // The report-builder preview consumes the same rows as JSON.
+        $this->actingAsStaff(StaffRole::BHW);
+        $this->get(route('health-records.risk-assessment.report-builder'))
+            ->assertOk()
+            ->assertSee('Others: Nosebleed', false);
+
+        $pdf = $this->get(route('health-records.risk-assessment.export'));
+        $pdf->assertOk();
+        $this->assertStringContainsString('Nosebleed', $pdf->getContent());
+        $this->assertStringContainsString('Lupus', $pdf->getContent());
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      */

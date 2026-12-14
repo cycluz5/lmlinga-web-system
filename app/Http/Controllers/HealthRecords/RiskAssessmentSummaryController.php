@@ -15,8 +15,11 @@ class RiskAssessmentSummaryController extends Controller
     {
         $rows = HealthRecordsRiskAssessment::rows();
         $summary = HealthRecordsRiskAssessment::summaryCounts($rows);
+        $pending = HealthRecordsRiskAssessment::pendingResidents();
 
         return view('pages.health-records.risk-assessment', [
+            'pending' => $pending,
+            'pendingCount' => count($pending),
             'active' => 'risk-assessment',
             'pageTitle' => 'Risk Assessment',
             'pageSubtitle' => 'Record and management of risk assessment details for monitoring and tracking health risks.',

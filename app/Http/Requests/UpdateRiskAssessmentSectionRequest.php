@@ -63,6 +63,7 @@ class UpdateRiskAssessmentSectionRequest extends FormRequest
             $merge[$group] = DemoRiskAssessment::applyNoneExclusive(
                 array_map(static fn (mixed $v): string => trim((string) $v), $list)
             );
+            $merge += $this->riskAssessmentOthersTextMerge($group);
         }
 
         if ($section === DemoRiskAssessment::SECTION_LIFESTYLE) {
@@ -141,6 +142,7 @@ class UpdateRiskAssessmentSectionRequest extends FormRequest
                         'None cannot be combined with other conditions.'
                     );
                 }
+                $this->validateRiskAssessmentOthersText($validator, $group);
             }
         });
     }
@@ -156,12 +158,15 @@ class UpdateRiskAssessmentSectionRequest extends FormRequest
         return match ($section) {
             DemoRiskAssessment::SECTION_RED_FLAGS => [
                 'red_flags' => $validated['red_flags'] ?? [],
+                'red_flags_others' => $validated['red_flags_others'] ?? null,
             ],
             DemoRiskAssessment::SECTION_PAST_MEDICAL => [
                 'past_medical' => $validated['past_medical'] ?? [],
+                'past_medical_others' => $validated['past_medical_others'] ?? null,
             ],
             DemoRiskAssessment::SECTION_FAMILY_HISTORY => [
                 'family_history' => $validated['family_history'] ?? [],
+                'family_history_others' => $validated['family_history_others'] ?? null,
             ],
             DemoRiskAssessment::SECTION_LIFESTYLE => [
                 'tobacco' => $validated['tobacco'] ?? '',

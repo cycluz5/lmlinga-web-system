@@ -14,6 +14,8 @@
 const PREVIEW_SAVE_MESSAGE =
     'Preview only: Risk Assessment was kept in this browser session and was not permanently saved.';
 
+const NO_DATA_MESSAGE = 'Risk assessment was not saved because no data was entered.';
+
 const STORAGE_PREFIX = 'lml.riskAssessment.preview.';
 
 const BP_NORMAL = 'NORMAL';
@@ -180,6 +182,143 @@ export function applyNoneExclusiveLogic(groupEl, changedInput) {
         noneInputs.forEach((el) => {
             el.checked = false;
         });
+    }
+}
+
+/**
+ * While "None" is ticked, every other checkbox in the group is unticked and
+ * locked (disabled, marked data-none-locked). Unticking None unlocks only the
+ * boxes this function locked, so boxes disabled for another reason (view mode)
+ * are never re-enabled.
+ *
+ * @param {ParentNode} groupEl checkbox group with an optional data-none-key
+ */
+export function syncNoneLock(groupEl) {
+    if (!groupEl || typeof groupEl.querySelectorAll !== 'function') {
+        return;
+    }
+
+    const noneKey = groupEl.getAttribute?.('data-none-key') || 'none';
+    const boxes = Array.from(groupEl.querySelectorAll('input[type="checkbox"]')).filter(
+        (el) => el && el.type === 'checkbox'
+    );
+    const isNoneBox = (el) =>
+        el.value === noneKey || (typeof el.hasAttribute === 'function' && el.hasAttribute('data-risk-assess-none'));
+
+    const noneBoxes = boxes.filter(isNoneBox);
+    const otherBoxes = boxes.filter((el) => !isNoneBox(el));
+    const noneOn = noneBoxes.some((el) => el.checked && !el.disabled);
+
+    otherBoxes.forEach((el) => {
+        const locked = typeof el.hasAttribute === 'function' && el.hasAttribute('data-none-locked');
+        if (noneOn) {
+            el.checked = false;
+            if (!el.disabled) {
+                el.disabled = true;
+                el.setAttribute?.('data-none-locked', '1');
+            }
+        } else if (locked) {
+            el.disabled = false;
+            el.removeAttribute?.('data-none-locked');
+        }
+    });
+}
+
+/**
+ * True when a collected form payload holds any answer. Mirrors
+ * App\Support\RiskAssessmentService::payloadHasData: any ticked checkbox
+ * (including "none"), lifestyle choice, measurement, visual-screening entry or
+ * "Others" text counts. Derived bmi / bp_status never count.
+ *
+ * @param {Record<string, unknown>|null|undefined} payload
+ * @returns {boolean}
+ */
+export function formHasData(payload) {
+    if (!payload || typeof payload !== 'object') {
+        return false;
+    }
+
+    return emptySectionKeys(payload).length < SECTION_KEYS.length;
+}
+
+/** Wizard sections in step order, with the titles shown in the form. */
+export const SECTION_LABELS = {
+    red_flags: 'Red Flag Assessment',
+    past_medical: 'Past Medical History',
+    family_history: 'Family History',
+    lifestyle: 'Lifestyle & Risk Factor',
+    physical: 'Physical Measurements & Clinical Screening',
+};
+
+const SECTION_KEYS = Object.keys(SECTION_LABELS);
+
+const SECTION_FIELDS = {
+    red_flags: ['red_flags', 'red_flags_others'],
+    past_medical: ['past_medical', 'past_medical_others'],
+    family_history: ['family_history', 'family_history_others'],
+    lifestyle: ['tobacco', 'alcohol', 'dietary', 'physical_activity'],
+    physical: [
+        'height_cm', 'weight_kg', 'waist_cm', 'systolic', 'diastolic',
+        'visual_no_screening', 'visual_blurred', 'visual_blurred_note',
+    ],
+};
+
+/**
+ * Ordered wizard section keys that hold no answer. Mirrors
+ * App\Support\RiskAssessmentService::emptySections. Accepts a form element
+ * (read through FormData) or an already collected payload object.
+ * "None" and "Others" count as answers; derived bmi / bp_status never count.
+ *
+ * @param {HTMLFormElement|Record<string, unknown>|null|undefined} formOrPayload
+ * @returns {string[]}
+ */
+export function emptySectionKeys(formOrPayload) {
+    let payload = formOrPayload;
+    if (payload && typeof payload.querySelector === 'function' && typeof FormData !== 'undefined') {
+        payload = collectFormState(payload);
+    }
+    if (!payload || typeof payload !== 'object') {
+        return SECTION_KEYS.slice();
+    }
+
+    const filled = (value) => {
+        if (Array.isArray(value)) {
+            return value.some(filled);
+        }
+        if (value === null || value === undefined || value === false) {
+            return false;
+        }
+        return String(value).trim() !== '';
+    };
+
+    return SECTION_KEYS.filter((section) => !SECTION_FIELDS[section].some((key) => filled(payload[key])));
+}
+
+/**
+ * Show the "Please specify" box only while the Others checkbox is ticked.
+ * Unticking Others (directly, or because None was ticked) clears the typed text.
+ *
+ * @param {ParentNode} groupEl checkbox group containing the toggle and the field wrapper
+ * @param {{ clearHidden?: boolean }} [options]
+ */
+export function syncOthersField(groupEl, { clearHidden = true } = {}) {
+    if (!groupEl || typeof groupEl.querySelector !== 'function') {
+        return;
+    }
+
+    const toggle = groupEl.querySelector('[data-risk-assess-others-toggle]');
+    const wrap = groupEl.querySelector('[data-risk-assess-others-field]');
+    if (!toggle || !wrap) {
+        return;
+    }
+
+    const show = Boolean(toggle.checked);
+    wrap.hidden = !show;
+    if (!show && clearHidden) {
+        const input = wrap.querySelector('input');
+        if (input) {
+            input.value = '';
+        }
     }
 }
 
@@ -363,8 +502,13 @@ function initExclusiveGroups(root) {
             const target = event.target;
             if (target instanceof HTMLInputElement) {
                 applyNoneExclusiveLogic(group, target);
+                syncNoneLock(group);
+                syncOthersField(group);
             }
         });
+        // Restore state after a validation error or when viewing a record.
+        syncNoneLock(group);
+        syncOthersField(group, { clearHidden: false });
     });
 }
 
@@ -392,7 +536,75 @@ function initWizard(root) {
         setStep(root, current - 1);
     });
 
+    const ack = form.querySelector('[data-risk-assess-acknowledge]');
+    const incompleteAlert = root.querySelector('[data-risk-assess-incomplete]');
+
+    const showIncomplete = (keys) => {
+        if (!(incompleteAlert instanceof HTMLElement)) {
+            return;
+        }
+        const first = keys[0];
+        const firstStep = SECTION_KEYS.indexOf(first) + 1;
+        const list = incompleteAlert.querySelector('[data-risk-assess-incomplete-list]');
+        const gotoLabel = incompleteAlert.querySelector('[data-risk-assess-incomplete-goto-label]');
+        const gotoBtn = incompleteAlert.querySelector('[data-risk-assess-incomplete-goto]');
+        if (list) {
+            list.textContent = keys.map((key) => SECTION_LABELS[key]).join(', ');
+        }
+        if (gotoLabel) {
+            gotoLabel.textContent = SECTION_LABELS[first];
+        }
+        if (gotoBtn) {
+            gotoBtn.setAttribute('data-step', String(firstStep));
+        }
+        incompleteAlert.hidden = false;
+        jumpToStep(firstStep);
+    };
+
+    const jumpToStep = (step) => {
+        setStep(root, step);
+        const panel = root.querySelector(`[data-risk-assess-step="${step}"]`);
+        const control = panel?.querySelector('input:not([disabled]):not([type="hidden"]), select, textarea');
+        if (control instanceof HTMLElement) {
+            control.focus();
+        }
+    };
+
+    incompleteAlert?.querySelector('[data-risk-assess-incomplete-goto]')?.addEventListener('click', (event) => {
+        const step = Number(event.currentTarget.getAttribute('data-step')) || 1;
+        jumpToStep(step);
+    });
+
+    incompleteAlert?.querySelector('[data-risk-assess-incomplete-save]')?.addEventListener('click', () => {
+        if (ack) {
+            ack.value = '1';
+        }
+        form.requestSubmit();
+    });
+
+    // Server flashed incomplete sections: land on the first empty one.
+    if (incompleteAlert instanceof HTMLElement && !incompleteAlert.hidden) {
+        const step = Number(incompleteAlert.getAttribute('data-initial-step')) || 1;
+        setStep(root, step);
+    }
+
     form.addEventListener('submit', (event) => {
+        const empty = emptySectionKeys(collectFormState(form));
+
+        // Nothing entered: never submit an empty assessment (server also enforces this).
+        if (empty.length >= SECTION_KEYS.length) {
+            event.preventDefault();
+            showToast(root, NO_DATA_MESSAGE);
+            return;
+        }
+
+        // Some sections empty and not acknowledged: alert and jump to the first one.
+        if (empty.length > 0 && !(ack && ack.value === '1')) {
+            event.preventDefault();
+            showIncomplete(empty);
+            return;
+        }
+
         // DB-12: forms with a real action POST to Laravel; do not intercept.
         const action = (form.getAttribute('action') || '').trim();
         if (action !== '') {

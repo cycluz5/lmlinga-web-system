@@ -121,6 +121,7 @@ class RiskAssessmentTimbangSyncTest extends TestCase
     private function validPayload(array $overrides = []): array
     {
         return array_merge([
+            'acknowledge_incomplete' => 1,
             'tobacco' => 'never',
             'alcohol' => 'light',
             'dietary' => 'yes',

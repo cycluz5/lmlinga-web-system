@@ -6,6 +6,7 @@ use App\Support\StaffRole;
 
 use App\Models\Household;
 use App\Models\Resident;
+use App\Models\ResidentStatus;
 use App\Models\RiskAssessment;
 use App\Support\HealthRecordsRiskAssessment;
 use App\Support\UiRole;
@@ -344,5 +345,150 @@ class HealthRecordsRiskAssessmentTest extends TestCase
         $response->assertOk();
 
         return $response->getContent();
+    }
+
+    public function test_year_and_month_counts_are_distinct_residents_not_assessments(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-09-16')->startOfDay());
+
+        $household = Household::factory()->create(['zone' => 'Zone 1']);
+        $repeat = Resident::factory()->create(['household_id' => $household->id, 'birthday' => '1985-03-03']);
+        $single = Resident::factory()->create(['household_id' => $household->id, 'birthday' => '1985-03-03']);
+
+        foreach (['2026-02-01', '2026-09-02', '2026-09-10'] as $date) {
+            RiskAssessment::factory()->create(['resident_id' => $repeat->id, 'conducted_at' => $date]);
+        }
+        RiskAssessment::factory()->create(['resident_id' => $single->id, 'conducted_at' => '2026-04-01']);
+
+        $summary = HealthRecordsRiskAssessment::summaryCounts();
+        $this->assertSame(2, $summary['this_year']);
+        $this->assertSame(1, $summary['this_month']);
+
+        $html = $this->riskAssessmentHtml();
+        $this->assertMatchesRegularExpression('/data-ra-stat="this-year"[^>]*>\s*2\s*</u', $html);
+        $this->assertMatchesRegularExpression('/data-ra-stat="this-month"[^>]*>\s*1\s*</u', $html);
+    }
+
+    public function test_pending_is_eligible_residents_without_an_assessment_in_the_current_year(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-09-16')->startOfDay());
+
+        $household = Household::factory()->create(['zone' => 'Zone 2']);
+        $sentinel = Household::factory()->create(['household_no' => 'NR-FP', 'zone' => 'Zone 1']);
+
+        $never = Resident::factory()->create([
+            'household_id' => $household->id, 'member_no' => 'MB-601',
+            'first_name' => 'Never', 'last_name' => 'Assessed', 'birthday' => '1985-03-03',
+        ]);
+        $lastYear = Resident::factory()->create([
+            'household_id' => $household->id, 'member_no' => 'MB-602',
+            'first_name' => 'Lastyear', 'last_name' => 'Only', 'birthday' => '1985-03-03',
+        ]);
+        $thisYear = Resident::factory()->create([
+            'household_id' => $household->id, 'member_no' => 'MB-603',
+            'first_name' => 'Done', 'last_name' => 'Thisyear', 'birthday' => '1985-03-03',
+        ]);
+        Resident::factory()->create([
+            'household_id' => $household->id, 'member_no' => 'MB-604',
+            'first_name' => 'Young', 'last_name' => 'Minor', 'birthday' => '2015-03-03',
+        ]);
+        Resident::factory()->create([
+            'household_id' => $sentinel->id, 'member_no' => 'MB-605',
+            'first_name' => 'Sentinel', 'last_name' => 'Member', 'birthday' => '1985-03-03',
+        ]);
+        $dead = Resident::factory()->create([
+            'household_id' => $household->id, 'member_no' => 'MB-606',
+            'first_name' => 'Dead', 'last_name' => 'Person', 'birthday' => '1985-03-03',
+        ]);
+        ResidentStatus::query()->create([
+            'household_no' => $household->household_no,
+            'member_id' => $dead->member_no,
+            'resident_id' => $dead->id,
+            'status' => ResidentStatus::STATUS_DECEASED,
+            'recorded_at' => now(),
+        ]);
+        RiskAssessment::factory()->create(['resident_id' => $lastYear->id, 'conducted_at' => '2025-12-31']);
+        RiskAssessment::factory()->create(['resident_id' => $thisYear->id, 'conducted_at' => '2026-01-01']);
+
+        $list = HealthRecordsRiskAssessment::pendingResidents();
+        $this->assertEqualsCanonicalizing([$never->id, $lastYear->id], array_column($list, 'resident_id'));
+        $this->assertSame(2, HealthRecordsRiskAssessment::pendingCount());
+
+        $byId = array_column($list, null, 'resident_id');
+        $this->assertSame('Never', $byId[$never->id]['last_assessed']);
+        $this->assertSame('2025-12-31', $byId[$lastYear->id]['last_assessed_iso']);
+
+        $html = $this->riskAssessmentHtml();
+        $this->assertStringContainsString('Pending This Year', $html);
+        $this->assertMatchesRegularExpression('/data-ra-stat="pending"[^>]*>\s*2\s*</u', $html);
+        $this->assertStringContainsString('data-hr-ra-pending-toggle', $html);
+        $this->assertStringContainsString('aria-pressed="false"', $html);
+        $this->assertStringContainsString('data-lml-paginate="hr-ra-pending-row"', $html);
+        $this->assertStringContainsString('Start assessment', $html);
+        $this->assertStringContainsString('Back to assessed records', $html);
+        $this->assertStringContainsString($byId[$never->id]['create_url'], $html);
+        $this->assertSame(2, substr_count($html, 'data-hr-ra-pending-row'));
+        $this->assertStringNotContainsString('Young Minor', $html);
+        $this->assertStringNotContainsString('Sentinel Member', $html);
+        $this->assertStringNotContainsString('Dead Person', $html);
+    }
+
+    public function test_pending_card_is_usable_without_assessed_records_and_old_panel_is_gone(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-09-16')->startOfDay());
+
+        $household = Household::factory()->create(['zone' => 'Zone 1']);
+        Resident::factory()->create(['household_id' => $household->id, 'birthday' => '1985-03-03']);
+
+        $html = $this->riskAssessmentHtml();
+        $this->assertStringContainsString('data-hr-ra-pending-toggle', $html);
+        $this->assertStringContainsString('data-pending-count="1"', $html);
+        $this->assertStringNotContainsString('Not yet assessed', $html);
+        $this->assertStringNotContainsString('data-hr-ra-unassessed', $html);
+        $this->assertStringNotContainsString('hr-ra-unassessed-row', $html);
+        // Initial (assessed) mode keeps its rule: no assessed records => controls disabled.
+        $this->assertSame(4, preg_match_all('/data-filter-control\s+disabled aria-disabled="true"/', $html));
+    }
+
+    public function test_pending_empty_message_when_everyone_is_assessed_this_year(): void
+    {
+        $household = Household::factory()->create(['zone' => 'Zone 1']);
+        $resident = Resident::factory()->create(['household_id' => $household->id, 'birthday' => '1985-03-03']);
+        RiskAssessment::factory()->create(['resident_id' => $resident->id, 'conducted_at' => now()->toDateString()]);
+
+        $this->assertSame(0, HealthRecordsRiskAssessment::pendingCount());
+        $html = $this->riskAssessmentHtml();
+        $this->assertStringContainsString('Everyone eligible has been assessed this year.', $html);
+        $this->assertMatchesRegularExpression('/data-ra-stat="pending"[^>]*>\s*0\s*</u', $html);
+    }
+
+    public function test_filters_disabled_without_records_and_enabled_with_records(): void
+    {
+        $html = $this->riskAssessmentHtml();
+        $this->assertSame(4, substr_count($html, 'data-filter-control'));
+        $this->assertSame(4, preg_match_all('/data-filter-control\s+disabled aria-disabled="true"/', $html));
+
+        $household = Household::factory()->create(['zone' => 'Zone 1']);
+        $resident = Resident::factory()->create(['household_id' => $household->id, 'birthday' => '1985-03-03']);
+        RiskAssessment::factory()->create(['resident_id' => $resident->id]);
+
+        $html = $this->riskAssessmentHtml();
+        $this->assertSame(4, substr_count($html, 'data-filter-control'));
+        $this->assertSame(0, preg_match_all('/data-filter-control\s+disabled/', $html));
+    }
+
+    public function test_report_builder_filters_disabled_without_records_and_enabled_with_records(): void
+    {
+        $this->actingAsStaff(StaffRole::BHW);
+        $html = $this->get(route('health-records.risk-assessment.report-builder'))->assertOk()->getContent();
+        $this->assertSame(3, preg_match_all('/data-filter-control disabled aria-disabled="true"/', $html));
+
+        $household = Household::factory()->create(['zone' => 'Zone 1']);
+        $resident = Resident::factory()->create(['household_id' => $household->id, 'birthday' => '1985-03-03']);
+        RiskAssessment::factory()->create(['resident_id' => $resident->id]);
+
+        $html = $this->get(route('health-records.risk-assessment.report-builder'))->assertOk()->getContent();
+        $this->assertSame(3, substr_count($html, 'data-filter-control'));
+        $this->assertSame(0, preg_match_all('/data-filter-control disabled/', $html));
     }
 }

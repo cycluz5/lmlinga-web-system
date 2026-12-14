@@ -14,6 +14,8 @@
     $initialOptions = $initialOptions ?? ['zone' => 'all', 'year' => 'all', 'month' => 'all'];
     $exportBase = $exportBase ?? route('health-records.risk-assessment.export');
     $dashboardUrl = $dashboardUrl ?? route('health-records.risk-assessment.index');
+    $hasReportRecords = count($reportRows ?? []) > 0;
+    $filterOff = $hasReportRecords ? '' : 'disabled aria-disabled="true"';
 @endphp
 
 @section('content')
@@ -40,7 +42,7 @@
             <div class="lml-hr-ra-report__filter-grid">
                 <label class="lml-hr-ra-report__field">
                     <span class="lml-hr-ra-report__label">Zone</span>
-                    <select class="lml-hr-ra-report__control lml-focus-ring" data-hrra-report-zone>
+                    <select class="lml-hr-ra-report__control lml-focus-ring" data-hrra-report-zone data-filter-control {!! $filterOff !!}>
                         <option value="all" @selected(($initialOptions['zone'] ?? 'all') === 'all')>All Zones</option>
                         @foreach ($zones as $zone)
                             <option value="{{ $zone }}" @selected(($initialOptions['zone'] ?? '') === $zone)>{{ $zone }}</option>
@@ -50,7 +52,7 @@
 
                 <label class="lml-hr-ra-report__field">
                     <span class="lml-hr-ra-report__label">Year</span>
-                    <select class="lml-hr-ra-report__control lml-focus-ring" data-hrra-report-year>
+                    <select class="lml-hr-ra-report__control lml-focus-ring" data-hrra-report-year data-filter-control {!! $filterOff !!}>
                         <option value="all" @selected(($initialOptions['year'] ?? 'all') === 'all')>All Years</option>
                         @foreach ($years as $year)
                             <option value="{{ $year }}" @selected(($initialOptions['year'] ?? '') === $year)>{{ $year }}</option>
@@ -60,7 +62,7 @@
 
                 <label class="lml-hr-ra-report__field">
                     <span class="lml-hr-ra-report__label">Month</span>
-                    <select class="lml-hr-ra-report__control lml-focus-ring" data-hrra-report-month>
+                    <select class="lml-hr-ra-report__control lml-focus-ring" data-hrra-report-month data-filter-control {!! $filterOff !!}>
                         <option value="all" @selected(($initialOptions['month'] ?? 'all') === 'all')>All Months</option>
                         @foreach ($months as $month)
                             <option value="{{ $month['value'] }}" @selected(($initialOptions['month'] ?? '') === $month['value'])>{{ $month['label'] }}</option>

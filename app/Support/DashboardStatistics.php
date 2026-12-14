@@ -58,7 +58,20 @@ final class DashboardStatistics
             'hhLargeFamily' => self::largeFamilyHouseholds(),
             'hhPotableWater' => self::potableWaterHouseholds(),
             'hhSanitaryToilet' => self::sanitaryToiletHouseholds(),
+            'pending_risk_assessment' => self::pendingRiskAssessment(),
         ];
+    }
+
+    /**
+     * Residents (19+) with no Risk Assessment dated in the current calendar year.
+     */
+    public static function pendingRiskAssessment(): int
+    {
+        try {
+            return HealthRecordsRiskAssessment::pendingCount();
+        } catch (\Throwable) {
+            return 0;
+        }
     }
 
     public static function totalHouseholds(): int
