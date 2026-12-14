@@ -38,7 +38,7 @@ class HealthRecordsVitaminAReportBuilderTest extends TestCase
         $response->assertSee('data-hrva-report-year', false);
         $response->assertSee('data-hrva-report-month', false);
         $response->assertSee('data-hrva-export', false);
-        $response->assertSee('Export PDF', false);
+        $response->assertSee('Download File', false);
         $response->assertSee('HEALTH RECORDS — VITAMIN A MONITORING', false);
         $response->assertSee('La Medalla Iriga City', false);
         $response->assertSee('Age Group', false);

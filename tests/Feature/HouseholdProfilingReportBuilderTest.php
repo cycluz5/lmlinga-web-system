@@ -41,7 +41,7 @@ class HouseholdProfilingReportBuilderTest extends TestCase
         $response->assertDontSee('data-hp-report-street', false);
         $response->assertDontSee('data-hp-report-search', false);
         $response->assertSee('data-hp-export', false);
-        $response->assertSee('Export PDF', false);
+        $response->assertSee('Download File', false);
         $response->assertSee('data-hp-report-rows', false);
         $response->assertSee('data-hp-report-sections', false);
         $response->assertSee('Zone 5', false);

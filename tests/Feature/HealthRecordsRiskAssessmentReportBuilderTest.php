@@ -39,7 +39,7 @@ class HealthRecordsRiskAssessmentReportBuilderTest extends TestCase
         $response->assertSee('data-hrra-report-year', false);
         $response->assertSee('data-hrra-report-month', false);
         $response->assertSee('data-hrra-export', false);
-        $response->assertSee('Export PDF', false);
+        $response->assertSee('Download File', false);
         $response->assertSee('data-hrra-report-rows', false);
         $response->assertSee('Grace Ramos', false);
         $response->assertSee('Zone Two Person', false);

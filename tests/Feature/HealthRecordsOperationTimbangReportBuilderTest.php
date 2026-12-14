@@ -47,7 +47,7 @@ class HealthRecordsOperationTimbangReportBuilderTest extends TestCase
         $response->assertSee('data-hrot-report-sex', false);
         $response->assertSee('data-hrot-report-status', false);
         $response->assertSee('data-hrot-export', false);
-        $response->assertSee('Export PDF', false);
+        $response->assertSee('Download File', false);
         $response->assertSee('Grace Ramos', false);
     }
 
