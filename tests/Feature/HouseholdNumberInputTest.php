@@ -31,9 +31,7 @@ class HouseholdNumberInputTest extends TestCase
         return array_merge([
             'household_no' => '121',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
-            'address' => '123 Layuan St., Brgy. La Medalla',
             'latitude' => '7.12345678',
             'longitude' => '125.12345678',
             'accomplished_by' => 'Maria BHW',
@@ -194,14 +192,12 @@ class HouseholdNumberInputTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-810',
             'zone' => 'Zone 1',
-            'street' => 'Layuan St.',
         ]);
         $originalKey = $household->getKey();
 
         $this->put(route('household-profiling.update', ['householdNo' => 'HH-810']), $this->validHouseholdPayload([
             'household_no' => '999',
             'zone' => 'Zone 5',
-            'street' => 'Cateel Bay St.',
         ]))->assertRedirect(route('household-profiling.view', ['householdNo' => 'HH-810']));
 
         $household->refresh();
@@ -236,7 +232,6 @@ class HouseholdNumberInputTest extends TestCase
         Household::factory()->create([
             'household_no' => 'HH-001',
             'zone' => 'Zone 1',
-            'street' => 'Legacy St.',
             'accomplished_by' => 'Legacy Staff',
         ]);
 
@@ -286,7 +281,6 @@ class HouseholdNumberInputTest extends TestCase
         Household::factory()->create([
             'household_no' => 'HH-001',
             'zone' => 'Zone 1',
-            'street' => 'Marker St.',
             'latitude' => '13.38110000',
             'longitude' => '123.43060000',
         ]);

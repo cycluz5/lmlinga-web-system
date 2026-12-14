@@ -423,8 +423,8 @@ class HealthRecordsOperationTimbangTest extends TestCase
         $html = $response->getContent();
 
         $this->assertStringContainsString('data-hr-ot-export', $html);
-        $this->assertStringContainsString('aria-label="Export Operation Timbang data"', $html);
-        $this->assertMatchesRegularExpression('/>\s*Export Data\s*<\/span>/u', $html);
+        $this->assertStringContainsString('aria-label="View Operation Timbang data"', $html);
+        $this->assertMatchesRegularExpression('/>\s*View Data\s*<\/span>/u', $html);
         $this->assertStringNotContainsString('data-hr-cc-add', $html);
     }
 

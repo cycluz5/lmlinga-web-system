@@ -123,6 +123,9 @@ class HouseholdMemberController extends Controller
                 ? $this->timbang->cardStateForResident($resolved['resident'])
                 : null,
             'nutritionFromCatalog' => ! $isDb,
+            'riskAssessmentYearly' => $isDb
+                ? \App\Support\RiskAssessmentService::yearlyStatusForResident($resolved['resident'])
+                : null,
             'maternalCareHasHistory' => $this->maternalHistoryFlag($resolved, $isDb, $key, $memberKey),
         ]);
     }

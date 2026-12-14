@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Resident;
 use App\Models\RiskAssessment;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -15,6 +16,160 @@ use Illuminate\Validation\ValidationException;
 final class RiskAssessmentService
 {
     public const INELIGIBLE_MESSAGE = 'Available for residents 19 years old and above.';
+
+    public const NO_DATA_MESSAGE = 'Risk assessment was not saved because no data was entered.';
+
+    public const NO_CHANGES_MESSAGE = 'No changes were made, so nothing was saved.';
+
+    /**
+     * Single source of truth for "the submitted assessment contains data".
+     *
+     * Data = any ticked checkbox in red_flags / past_medical / family_history
+     * (including "none"), any tobacco / alcohol / dietary / physical_activity
+     * choice, any height / weight / waist / systolic / diastolic value, any
+     * visual-screening checkbox or blurred-vision note, or any non-empty
+     * *_others text. Derived values (bmi, bp_status) never count.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function payloadHasData(array $payload): bool
+    {
+        return count(self::emptySections($payload)) < count(self::WIZARD_SECTIONS);
+    }
+
+    /** Wizard step order and the titles shown in the form. */
+    public const WIZARD_SECTIONS = [
+        'red_flags' => 'Red Flag Assessment',
+        'past_medical' => 'Past Medical History',
+        'family_history' => 'Family History',
+        'lifestyle' => 'Lifestyle & Risk Factor',
+        'physical' => 'Physical Measurements & Clinical Screening',
+    ];
+
+    /**
+     * Ordered wizard sections that hold no answer in the payload.
+     *
+     * red_flags / past_medical / family_history: empty when no checkbox is
+     * ticked and no *_others text exists ("None" and "Others" are answers).
+     * lifestyle: empty when none of tobacco, alcohol, dietary,
+     * physical_activity is chosen. physical: empty when no height, weight,
+     * waist, systolic, diastolic value and no visual-screening entry.
+     * Derived bmi / bp_status never count.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return list<string>
+     */
+    public static function emptySections(array $payload): array
+    {
+        $keysBySection = [
+            'red_flags' => ['red_flags', 'red_flags_others'],
+            'past_medical' => ['past_medical', 'past_medical_others'],
+            'family_history' => ['family_history', 'family_history_others'],
+            'lifestyle' => ['tobacco', 'alcohol', 'dietary', 'physical_activity'],
+            'physical' => [
+                'height_cm', 'weight_kg', 'waist_cm', 'systolic', 'diastolic',
+                'visual_no_screening', 'visual_blurred', 'visual_blurred_note',
+            ],
+        ];
+
+        $empty = [];
+        foreach ($keysBySection as $section => $keys) {
+            $filled = false;
+            foreach ($keys as $key) {
+                if (self::valueIsFilled($payload[$key] ?? null)) {
+                    $filled = true;
+                    break;
+                }
+            }
+            if (! $filled) {
+                $empty[] = $section;
+            }
+        }
+
+        return $empty;
+    }
+
+    private static function valueIsFilled(mixed $value): bool
+    {
+        if (is_array($value)) {
+            foreach ($value as $item) {
+                if (self::valueIsFilled($item)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        if (is_bool($value)) {
+            return $value;
+        }
+
+        if ($value === null) {
+            return false;
+        }
+
+        return is_scalar($value) && trim((string) $value) !== '';
+    }
+
+    /**
+     * True when the submitted section values differ from the stored ones.
+     * Strings are trimmed, arrays compared as sets, numbers numerically,
+     * Others text only counts while "others" is ticked. Derived bmi/bp_status
+     * are ignored.
+     *
+     * @param  array<string, mixed>  $current  presentation row
+     * @param  array<string, mixed>  $sectionPayload
+     */
+    public static function sectionPayloadDiffers(array $current, array $sectionPayload): bool
+    {
+        $numeric = ['height_cm', 'weight_kg', 'waist_cm', 'systolic', 'diastolic'];
+
+        foreach ($sectionPayload as $key => $submitted) {
+            if (in_array($key, ['bmi', 'bp_status'], true)) {
+                continue;
+            }
+
+            $stored = $current[$key] ?? null;
+
+            if (str_ends_with((string) $key, '_others')) {
+                $group = substr((string) $key, 0, -7);
+                $stored = DemoRiskAssessment::normalizeOthersText($current[$group] ?? [], $stored);
+                $submitted = DemoRiskAssessment::normalizeOthersText($sectionPayload[$group] ?? [], $submitted);
+            }
+
+            if (self::normalizeForCompare($stored, in_array($key, $numeric, true))
+                !== self::normalizeForCompare($submitted, in_array($key, $numeric, true))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function normalizeForCompare(mixed $value, bool $numeric): string
+    {
+        if (is_array($value)) {
+            $items = array_values(array_unique(array_filter(
+                array_map(static fn (mixed $v): string => trim((string) $v), $value),
+                static fn (string $v): bool => $v !== ''
+            )));
+            sort($items);
+
+            return 'a:'.implode('|', $items);
+        }
+
+        if (is_bool($value)) {
+            return $value ? '1' : '';
+        }
+
+        $scalar = $value === null ? '' : trim((string) $value);
+        if ($numeric && $scalar !== '' && is_numeric($scalar)) {
+            return rtrim(rtrim(number_format((float) $scalar, 4, '.', ''), '0'), '.');
+        }
+
+        return $scalar;
+    }
 
     /**
      * @param  Resident|array<string, mixed>|null  $subject
@@ -33,6 +188,51 @@ final class RiskAssessmentService
         }
 
         return false;
+    }
+
+    /**
+     * Once-per-calendar-year check for a resident (Jan 1 - Dec 31 of the year
+     * of $now, by the assessment date). Works for the legacy `risk_assessments`
+     * table (conducted_at) and the ERD `risk_assessment` table (created_at).
+     *
+     * @return array{eligible: bool, assessedThisYear: bool, lastAssessedAt: string|null}
+     */
+    public static function yearlyStatusForResident(Resident $resident, ?CarbonInterface $now = null): array
+    {
+        $now = $now !== null
+            ? Carbon::instance($now)
+            : now()->timezone((string) config('app.timezone'));
+
+        $status = [
+            'eligible' => self::isEligibleForRiskAssessment($resident, $now),
+            'assessedThisYear' => false,
+            'lastAssessedAt' => null,
+        ];
+
+        [$table, $column] = Schema::hasTable('risk_assessments')
+            ? ['risk_assessments', 'conducted_at']
+            : (Schema::hasTable('risk_assessment') ? ['risk_assessment', 'created_at'] : [null, null]);
+
+        if ($table === null) {
+            return $status;
+        }
+
+        $base = fn () => DB::table($table)->where('resident_id', $resident->getKey())->whereNotNull($column);
+        $last = $base()->max($column);
+        if ($last !== null && $last !== '') {
+            try {
+                $status['lastAssessedAt'] = Carbon::parse((string) $last)->toDateString();
+            } catch (\Throwable) {
+                $status['lastAssessedAt'] = null;
+            }
+        }
+
+        $status['assessedThisYear'] = $base()
+            ->where($column, '>=', $now->copy()->startOfYear()->toDateString())
+            ->where($column, '<', $now->copy()->startOfYear()->addYear()->toDateString())
+            ->exists();
+
+        return $status;
     }
 
     public static function rejectIfIneligible(Resident $resident): void
@@ -67,6 +267,12 @@ final class RiskAssessmentService
     {
         HouseholdProfilingWriteGuard::rejectRiskAssessmentWrite();
         self::rejectIfIneligible($resident);
+
+        if (! self::payloadHasData($payload)) {
+            throw ValidationException::withMessages([
+                'assessment' => self::NO_DATA_MESSAGE,
+            ]);
+        }
 
         if (RiskAssessmentErdMode::isActive()) {
             return $this->createForResidentErd($resident, $payload);
@@ -107,14 +313,29 @@ final class RiskAssessmentService
         string $assessmentNo,
         string $section,
         array $sectionPayload
-    ): void {
+    ): bool {
         HouseholdProfilingWriteGuard::rejectRiskAssessmentWrite();
         self::rejectIfIneligible($resident);
+
+        if (RiskAssessmentErdMode::isActive() && ! RiskAssessmentErdMode::sectionSupported($section)) {
+            throw ValidationException::withMessages([
+                'section' => RiskAssessmentErdMode::UNSUPPORTED_SECTION_MESSAGE,
+            ]);
+        }
+
+        $current = $this->findPresentationForResident($resident, $assessmentNo);
+        if ($current === null) {
+            abort(404);
+        }
+
+        if (! self::sectionPayloadDiffers($current, $sectionPayload)) {
+            return false;
+        }
 
         if (RiskAssessmentErdMode::isActive()) {
             $this->updateSectionForResidentErd($resident, $assessmentNo, $section, $sectionPayload);
 
-            return;
+            return true;
         }
 
         $assessment = $this->findForResident($resident, $assessmentNo);
@@ -123,6 +344,8 @@ final class RiskAssessmentService
         }
 
         $this->updateSection($assessment, $section, $sectionPayload);
+
+        return true;
     }
 
     /**
@@ -349,6 +572,9 @@ final class RiskAssessmentService
             'red_flags' => $this->erdHistoryKeysFromChild((int) ($row->risk_assessment_id ?? 0), 'red_flags'),
             'past_medical' => $this->erdHistoryKeysFromChild((int) ($row->risk_assessment_id ?? 0), 'past_medical'),
             'family_history' => $this->erdHistoryKeysFromChild((int) ($row->risk_assessment_id ?? 0), 'family_history'),
+            'red_flags_others' => $this->erdOthersTextFromChild((int) ($row->risk_assessment_id ?? 0), 'red_flags'),
+            'past_medical_others' => $this->erdOthersTextFromChild((int) ($row->risk_assessment_id ?? 0), 'past_medical'),
+            'family_history_others' => $this->erdOthersTextFromChild((int) ($row->risk_assessment_id ?? 0), 'family_history'),
             'tobacco' => RiskAssessmentErdMode::tobaccoLabelToKey((string) ($row->tobacco_vape_usage ?? '')) ?? '',
             'alcohol' => RiskAssessmentErdMode::alcoholLabelToKey((string) ($row->alcohol_intake ?? '')) ?? '',
             'dietary' => $dietary,
@@ -398,6 +624,9 @@ final class RiskAssessmentService
             'red_flags' => $assessment->red_flags ?? [],
             'past_medical' => $assessment->past_medical ?? [],
             'family_history' => $assessment->family_history ?? [],
+            'red_flags_others' => (string) ($assessment->red_flags_others ?? ''),
+            'past_medical_others' => (string) ($assessment->past_medical_others ?? ''),
+            'family_history_others' => (string) ($assessment->family_history_others ?? ''),
             'tobacco' => (string) ($assessment->tobacco ?? ''),
             'alcohol' => (string) ($assessment->alcohol ?? ''),
             'dietary' => $this->scalarDietary($assessment->dietary),
@@ -471,6 +700,9 @@ final class RiskAssessmentService
             'red_flags' => $redFlags !== [] ? $redFlags : null,
             'past_medical' => $pastMedical !== [] ? $pastMedical : null,
             'family_history' => $familyHistory !== [] ? $familyHistory : null,
+            'red_flags_others' => DemoRiskAssessment::normalizeOthersText($redFlags, $payload['red_flags_others'] ?? null),
+            'past_medical_others' => DemoRiskAssessment::normalizeOthersText($pastMedical, $payload['past_medical_others'] ?? null),
+            'family_history_others' => DemoRiskAssessment::normalizeOthersText($familyHistory, $payload['family_history_others'] ?? null),
             'dietary' => $dietary,
             'tobacco' => $this->nullableTrimmedString($payload['tobacco'] ?? null),
             'alcohol' => $this->nullableTrimmedString($payload['alcohol'] ?? null),
@@ -725,7 +957,8 @@ final class RiskAssessmentService
                 $this->syncErdHistoryChild(
                     $assessmentId,
                     $group,
-                    is_array($sectionPayload[$group] ?? null) ? $sectionPayload[$group] : []
+                    is_array($sectionPayload[$group] ?? null) ? $sectionPayload[$group] : [],
+                    $sectionPayload[DemoRiskAssessment::othersTextKey($group)] ?? null
                 );
                 DB::table('risk_assessment')
                     ->where('risk_assessment_id', $assessmentId)
@@ -902,7 +1135,8 @@ final class RiskAssessmentService
             $this->syncErdHistoryChild(
                 $assessmentId,
                 $group,
-                is_array($payload[$group] ?? null) ? $payload[$group] : []
+                is_array($payload[$group] ?? null) ? $payload[$group] : [],
+                $payload[DemoRiskAssessment::othersTextKey($group)] ?? null
             );
         }
     }
@@ -910,7 +1144,7 @@ final class RiskAssessmentService
     /**
      * @param  list<mixed>  $keys
      */
-    private function syncErdHistoryChild(int $assessmentId, string $group, array $keys): void
+    private function syncErdHistoryChild(int $assessmentId, string $group, array $keys, mixed $othersText = null): void
     {
         $table = RiskAssessmentErdMode::childTableForGroup($group);
         $map = RiskAssessmentErdMode::uiKeyToColumnForGroup($group);
@@ -926,6 +1160,8 @@ final class RiskAssessmentService
             $selected,
             static fn (string $key): bool => array_key_exists($key, $map)
         ));
+
+        $othersText = DemoRiskAssessment::normalizeOthersText($selected, $othersText);
 
         if (! Schema::hasTable($table)) {
             if ($selected !== []) {
@@ -950,6 +1186,15 @@ final class RiskAssessmentService
             }
 
             $flags[$column] = in_array($uiKey, $selected, true) ? 1 : 0;
+        }
+
+        // Free text for the Others option lives in <table>.others_specify.
+        if (Schema::hasColumn($table, 'others_specify')) {
+            $flags['others_specify'] = $othersText;
+        } elseif ($othersText !== null) {
+            throw ValidationException::withMessages([
+                $group => RiskAssessmentErdMode::UNSUPPORTED_SECTION_MESSAGE,
+            ]);
         }
 
         $existing = DB::table($table)->where('risk_assessment_id', $assessmentId)->first();
@@ -1012,6 +1257,18 @@ final class RiskAssessmentService
         }
 
         return DemoRiskAssessment::applyNoneExclusive($selected);
+    }
+
+    private function erdOthersTextFromChild(int $assessmentId, string $group): string
+    {
+        $table = RiskAssessmentErdMode::childTableForGroup($group);
+        if ($assessmentId <= 0 || $table === null || ! Schema::hasTable($table) || ! Schema::hasColumn($table, 'others_specify')) {
+            return '';
+        }
+
+        $row = AtRestRecord::openRow($table, DB::table($table)->where('risk_assessment_id', $assessmentId)->first());
+
+        return trim((string) ($row->others_specify ?? ''));
     }
 
     /**

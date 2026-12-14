@@ -38,7 +38,6 @@ class ChildBirthHistoryNutritionPersistenceTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $householdNo,
             'zone' => 'Zone 1',
-            'street' => 'Birth St.',
         ]);
 
         $resident = Resident::factory()->create(array_merge([
@@ -398,7 +397,6 @@ class ChildBirthHistoryNutritionPersistenceTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => '121',
             'zone' => 'Zone 2',
-            'street' => 'Erd St.',
         ]);
         $resident = Resident::factory()->create([
             'household_id' => $household->id,

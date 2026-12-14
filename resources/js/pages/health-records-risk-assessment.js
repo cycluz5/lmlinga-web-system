@@ -3,6 +3,8 @@
  * Filters operate on displayed rows. Export downloads a PDF.
  */
 
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
+
 function showRiskAssessmentToast(root, message) {
     const toast = root.querySelector('[data-hr-ra-toast]');
     if (!toast) {
@@ -66,8 +68,9 @@ function updateRiskAssessmentEmptyState(root, empty, visible) {
 function updateRiskAssessmentStats(root, rows) {
     const currentYear = root.dataset.currentYear || '';
     const currentMonth = root.dataset.currentMonth || '';
-    let thisYear = 0;
-    let thisMonth = 0;
+    // Distinct residents, not assessments (matches the server-side count).
+    const yearResidents = new Set();
+    const monthResidents = new Set();
 
     rows.forEach((row) => {
         if (row.hidden) {
@@ -77,13 +80,17 @@ function updateRiskAssessmentStats(root, rows) {
         const year = row.dataset.year || '';
         const month = row.dataset.month || '';
 
+        const identity = row.dataset.residentId || row.dataset.rowKey || row.dataset.memberId || `row-${row.rowIndex}`;
+
         if (year === currentYear) {
-            thisYear += 1;
+            yearResidents.add(identity);
             if (month === currentMonth) {
-                thisMonth += 1;
+                monthResidents.add(identity);
             }
         }
     });
+    const thisYear = yearResidents.size;
+    const thisMonth = monthResidents.size;
 
     const yearEl = root.querySelector('[data-ra-stat="this-year"]');
     const monthEl = root.querySelector('[data-ra-stat="this-month"]');
@@ -96,7 +103,103 @@ function updateRiskAssessmentStats(root, rows) {
     }
 }
 
+function isPendingMode(root) {
+    return root.dataset.pendingMode === '1';
+}
+
+/** Pending mode: search + zone filter the pending rows; year/month are irrelevant. */
+function applyPendingFilters(root) {
+    const rows = Array.from(root.querySelectorAll('[data-hr-ra-pending-row]'));
+    const query = (root.querySelector('[data-hr-ra-search]')?.value || '').trim().toLowerCase();
+    const zone = root.querySelector('[data-hr-ra-zone]')?.value || 'all';
+    let visible = 0;
+
+    rows.forEach((row) => {
+        const show = (!query || (row.dataset.name || '').includes(query))
+            && (zone === 'all' || (row.dataset.zone || '') === zone);
+        row.hidden = !show;
+        if (show) {
+            visible += 1;
+        }
+    });
+
+    const total = Number(root.dataset.pendingCount || rows.length);
+    const status = root.querySelector('[data-hr-ra-pending-status]');
+    if (status) {
+        status.textContent = `Showing ${visible} residents who still need an assessment this year`;
+    }
+    const scroll = root.querySelector('.lml-hr-risk__pending-scroll');
+    if (scroll) {
+        scroll.hidden = visible === 0;
+    }
+    const empty = root.querySelector('[data-hr-ra-pending-empty]');
+    if (empty) {
+        empty.hidden = visible > 0;
+        const none = empty.querySelector('[data-hr-ra-pending-empty-none]');
+        const filtered = empty.querySelector('[data-hr-ra-pending-empty-filtered]');
+        if (none) {
+            none.hidden = total > 0;
+        }
+        if (filtered) {
+            filtered.hidden = total === 0;
+        }
+    }
+}
+
+function setControlDisabled(el, disabled) {
+    if (!el) {
+        return;
+    }
+    el.disabled = disabled;
+    if (disabled) {
+        el.setAttribute('aria-disabled', 'true');
+    } else {
+        el.removeAttribute('aria-disabled');
+    }
+}
+
+function setPendingMode(root, on) {
+    const hasRecords = root.dataset.hasRecords === '1';
+    const pendingCount = Number(root.dataset.pendingCount || 0);
+    root.dataset.pendingMode = on ? '1' : '0';
+
+    root.querySelector('[data-hr-ra-pending-toggle]')?.setAttribute('aria-pressed', on ? 'true' : 'false');
+
+    const pendingSection = root.querySelector('[data-hr-ra-pending]');
+    if (pendingSection) {
+        pendingSection.hidden = !on;
+    }
+    if (on) {
+        const tableScroll = root.querySelector('.lml-hr-risk__table-scroll');
+        const empty = root.querySelector('[data-hr-ra-empty]');
+        if (tableScroll) {
+            tableScroll.hidden = true;
+        }
+        if (empty) {
+            empty.hidden = true;
+        }
+    }
+
+    // Search/zone follow whichever list is showing; year/month only apply to assessed records.
+    const filtersEnabled = on ? pendingCount > 0 : hasRecords;
+    setControlDisabled(root.querySelector('[data-hr-ra-search]'), !filtersEnabled);
+    setControlDisabled(root.querySelector('[data-hr-ra-zone]'), !filtersEnabled);
+    root.querySelectorAll('[data-hr-ra-period-filter]').forEach((wrap) => {
+        wrap.hidden = on;
+    });
+    setControlDisabled(root.querySelector('[data-hr-ra-year]'), !hasRecords || on);
+    setControlDisabled(root.querySelector('[data-hr-ra-month]'), !hasRecords || on);
+
+    applyRiskAssessmentFilters(root);
+}
+
 function applyRiskAssessmentFilters(root) {
+    if (isPendingMode(root)) {
+        applyPendingFilters(root);
+
+        return;
+    }
+
     const tbody = root.querySelector('[data-hr-ra-tbody]');
     const empty = root.querySelector('[data-hr-ra-empty]');
     const results = root.querySelector('[data-hr-ra-results]');
@@ -141,6 +244,8 @@ function applyRiskAssessmentFilters(root) {
         results.textContent = `Showing ${visible} of ${total} assessed clients`;
     }
 
+    syncExportEmpty(root, visible === 0);
+
     updateRiskAssessmentStats(root, rows);
 
     if (empty) {
@@ -169,6 +274,27 @@ function initHealthRecordsRiskAssessment(root) {
         }
         window.location.assign(exportUrl);
     });
+
+    const pendingToggle = root.querySelector('[data-hr-ra-pending-toggle]');
+    pendingToggle?.addEventListener('click', () => {
+        setPendingMode(root, !isPendingMode(root));
+    });
+    root.querySelector('[data-hr-ra-pending-back]')?.addEventListener('click', () => {
+        setPendingMode(root, false);
+        pendingToggle?.focus();
+    });
+
+    try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('view') === 'pending' && pendingToggle && Number(root.dataset.pendingCount || 0) > 0) {
+            setPendingMode(root, true);
+            params.delete('view');
+            const qs = params.toString();
+            window.history.replaceState(null, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
+        }
+    } catch (e) {
+        /* deep link is optional */
+    }
 
     searchInput?.addEventListener('input', refresh);
     zoneSelect?.addEventListener('change', refresh);
@@ -446,9 +572,10 @@ function renderHrraReportPreview(reportRoot, rows, columnPages, options) {
 
     const params = hrraBuildExportParams(options);
     const exportLink = reportRoot.querySelector('[data-hrra-export]');
+    setExportEmpty(exportLink, visibleRows.length === 0);
     if (exportLink && exportBase) {
         const query = params.toString();
-        exportLink.setAttribute('href', query ? `${exportBase}?${query}` : exportBase);
+        setExportHref(exportLink, query ? `${exportBase}?${query}` : exportBase);
     }
 }
 

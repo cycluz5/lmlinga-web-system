@@ -2,7 +2,7 @@
     Health Records — Child Care → Vitamin A monitoring summary (Figma-aligned).
 
     Data: App\Support\HealthRecordsVitaminA — nutrition_supplementation / child nutrition records.
-    Zone/year/month filters reload server-side aggregates. Export Data lands on the
+    Zone/year/month filters reload server-side aggregates. View Data lands on the
     Report Builder (child-care-vitamin-a-report-builder.blade.php) first.
 --}}
 @extends('layouts.dashboard')
@@ -14,6 +14,7 @@
         use App\Support\HealthRecordsVitaminA;
 
         $rows = $rows ?? [];
+        $vaTargetEmpty = (int) (collect($rows)->firstWhere('is_total', true)['target'] ?? 0) === 0;
         $zones = $zones ?? [];
         $years = $years ?? HealthRecordsVitaminA::years();
         $months = $months ?? HealthRecordsVitaminA::monthOptions();
@@ -65,10 +66,12 @@
                         type="button"
                         class="lml-hr-child-care__export-btn lml-focus-ring"
                         data-hr-va-export
-                        aria-label="Export Vitamin A data"
+                        data-export-trigger
+                         @if ($vaTargetEmpty) data-export-empty="1" aria-disabled="true" disabled @endif
+                        aria-label="View Vitamin A data"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
-                        <span>Export Data</span>
+                        <span>View Data</span>
                     </button>
                 </div>
             </header>

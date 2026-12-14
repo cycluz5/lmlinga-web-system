@@ -262,8 +262,6 @@ class DeathRequestAdminTest extends TestCase
         $household = \App\Models\Household::factory()->create([
             'household_no' => 'HH-151',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
-            'address' => 'Layuan St., Brgy. La Medalla',
         ]);
 
         \App\Models\Resident::factory()->create([

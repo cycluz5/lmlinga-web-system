@@ -64,7 +64,6 @@ class HouseholdProfilingPersistencePhase2Test extends TestCase
         Household::factory()->create([
             'household_no' => 'HH-900',
             'zone' => 'Zone 1',
-            'street' => 'Layuan St.',
         ]);
 
         $html = $this->get(route('household-profiling.index'))
@@ -92,7 +91,6 @@ class HouseholdProfilingPersistencePhase2Test extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-151',
             'zone' => 'Zone 4',
-            'street' => 'Cateel Bay St.',
         ]);
         Resident::factory()->create([
             'household_id' => $household->id,
@@ -117,7 +115,6 @@ class HouseholdProfilingPersistencePhase2Test extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-901',
             'zone' => 'Zone 2',
-            'street' => 'Dalipay St.',
             'accomplished_by' => 'Test BHW',
         ]);
         Resident::factory()->create([

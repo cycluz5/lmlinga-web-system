@@ -169,6 +169,24 @@ class HealthRecordsNonResidentFamilyPlanningErdPersistenceTest extends TestCase
             ->assertSee('Showing 1 to 1 of 1 entries', false);
     }
 
+    public function test_export_trigger_is_marked_empty_only_when_there_are_no_clients(): void
+    {
+        $this->authenticateErdBhw();
+
+        $empty = $this->get(route('health-records.family-planning.non-residents.index'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<button[^>]*data-hr-fp-nr-export[^>]*data-export-empty="1"[^>]*aria-disabled="true"/s', $empty);
+        $this->assertMatchesRegularExpression('/<button[^>]*data-hr-fp-nr-export[^>]*\sdisabled[\s>]/s', $empty);
+
+        $this->post(route('health-records.family-planning.non-residents.store'), $this->validCreatePayload())
+            ->assertRedirect();
+
+        $filled = $this->get(route('health-records.family-planning.non-residents.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-hr-fp-nr-export', $filled);
+        $this->assertStringNotContainsString('data-export-empty="1"', $filled);
+        $this->assertDoesNotMatchRegularExpression('/<button[^>]*data-hr-fp-nr-export[^>]*\sdisabled[\s>]/s', $filled);
+        $this->assertDoesNotMatchRegularExpression('/<button[^>]*data-hr-fp-nr-export[^>]*aria-disabled/s', $filled);
+    }
+
     public function test_pdf_export_still_works(): void
     {
         $this->authenticateErdBhw();

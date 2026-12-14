@@ -113,6 +113,7 @@ class NormalizationGuardRiskAssessmentBpStatusTest extends TestCase
             'householdNo' => $household->household_no,
             'memberId' => $resident->member_no,
         ]), [
+            'acknowledge_incomplete' => 1,
             'tobacco' => 'never',
             'alcohol' => 'light',
             'dietary' => 'yes',

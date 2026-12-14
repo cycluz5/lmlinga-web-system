@@ -323,7 +323,7 @@ class HouseholdProfilingDewormingTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('data-lml-hr-deworming', $html);
-        $this->assertStringContainsString('aria-label="Export Deworming data"', $html);
+        $this->assertStringContainsString('aria-label="View Deworming data"', $html);
         $this->assertStringNotContainsString('data-hr-dw-add', $html);
         $this->assertStringNotContainsString('data-hr-dw-add-record', $html);
         $this->assertStringContainsString(

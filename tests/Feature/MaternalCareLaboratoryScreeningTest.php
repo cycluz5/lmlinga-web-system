@@ -67,7 +67,6 @@ class MaternalCareLaboratoryScreeningTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $overrides['household_no'] ?? 'HH-1201',
             'zone' => 'Zone 1',
-            'street' => 'Lab Screen St.',
         ]);
 
         $resident = Resident::factory()->create([

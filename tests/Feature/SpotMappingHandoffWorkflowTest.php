@@ -50,7 +50,6 @@ class SpotMappingHandoffWorkflowTest extends TestCase
         return Household::factory()->create([
             'household_no' => $householdNo,
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
             'latitude' => null,
             'longitude' => null,

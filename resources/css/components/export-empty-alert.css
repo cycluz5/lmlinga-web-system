@@ -1,0 +1,58 @@
+/* Export screens: inert gray Export trigger when there is nothing to export. */
+
+/* One shared rule: beats each page's own export button colors. */
+[data-export-trigger][aria-disabled='true'],
+[data-export-trigger].is-disabled,
+[data-export-trigger]:disabled {
+    background: #e5e7eb !important;
+    background-image: none !important;
+    border-color: #d1d5db !important;
+    color: #6b7280 !important;
+    box-shadow: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    text-shadow: none !important;
+    cursor: not-allowed !important;
+}
+
+[data-export-trigger][aria-disabled='true'] *,
+[data-export-trigger].is-disabled *,
+[data-export-trigger]:disabled * {
+    color: #6b7280 !important;
+}
+
+[data-export-trigger][aria-disabled='true']:hover,
+[data-export-trigger][aria-disabled='true']:active,
+[data-export-trigger][aria-disabled='true']:focus,
+[data-export-trigger][aria-disabled='true']:focus-visible,
+[data-export-trigger].is-disabled:hover,
+[data-export-trigger].is-disabled:active,
+[data-export-trigger].is-disabled:focus,
+[data-export-trigger]:disabled:hover,
+[data-export-trigger]:disabled:active {
+    background: #e5e7eb !important;
+    border-color: #d1d5db !important;
+    color: #6b7280 !important;
+    box-shadow: none !important;
+    transform: none !important;
+}
+
+/* Anchors have no `disabled`: the href is removed, so they cannot navigate. */
+a[data-export-trigger][data-export-empty='1'] {
+    cursor: not-allowed !important;
+}
+
+/* Search / filter controls with nothing to filter: inert gray (re-enabled server-side once records exist). */
+[data-filter-control]:disabled,
+[data-filter-control][aria-disabled='true'] {
+    background: #e5e7eb !important;
+    border-color: #d1d5db !important;
+    color: #6b7280 !important;
+    cursor: not-allowed !important;
+    opacity: 1 !important;
+}
+
+[data-filter-control]:disabled::placeholder {
+    color: #9ca3af !important;
+}

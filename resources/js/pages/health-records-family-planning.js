@@ -3,6 +3,8 @@
  * Filters operate on displayed rows only.
  */
 
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
+
 function showFamilyPlanningToast(root, message) {
     const toast = root.querySelector('[data-hr-fp-toast]');
     if (!toast) {
@@ -169,6 +171,8 @@ function applyFamilyPlanningFilters(root) {
     if (results) {
         results.textContent = `Showing ${visible} of ${total} family planning patients`;
     }
+
+    syncExportEmpty(root, visible === 0);
 
     updateFamilyPlanningStats(root, rows);
 
@@ -447,9 +451,10 @@ function renderHrfpReportPreview(reportRoot, rows, options) {
 
     const params = hrfpBuildExportParams(options);
     const exportLink = reportRoot.querySelector('[data-hrfp-export]');
+    setExportEmpty(exportLink, visibleRows.length === 0);
     if (exportLink && exportBase) {
         const query = params.toString();
-        exportLink.setAttribute('href', query ? `${exportBase}?${query}` : exportBase);
+        setExportHref(exportLink, query ? `${exportBase}?${query}` : exportBase);
     }
 }
 

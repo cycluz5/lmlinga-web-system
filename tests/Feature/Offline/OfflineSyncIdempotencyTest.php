@@ -85,7 +85,6 @@ class OfflineSyncIdempotencyTest extends TestCase
             OfflineOperationType::HOUSEHOLD_CREATE,
             $this->householdCreatePayload([
                 'household_no' => '162',
-                'street' => 'Other St.',
             ]),
             ['operation_id' => $operationId],
         ));

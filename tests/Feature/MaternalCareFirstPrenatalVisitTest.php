@@ -52,7 +52,6 @@ class MaternalCareFirstPrenatalVisitTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $overrides['household_no'] ?? 'HH-2101',
             'zone' => 'Zone 1',
-            'street' => 'FR-21 St.',
         ]);
 
         $resident = Resident::factory()->create([

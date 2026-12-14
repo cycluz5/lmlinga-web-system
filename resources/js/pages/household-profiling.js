@@ -6,6 +6,8 @@
  * DB Delete opens the confirm dialog and submits a Laravel DELETE form (R02-A).
  */
 
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
+
 import {
     HH_NAV_KINDS,
     HH_NAV_SELECTOR,
@@ -160,6 +162,8 @@ export function applyFilters(root) {
     if (results) {
         results.textContent = `Showing ${visibleRows.length} of ${total} households`;
     }
+
+    syncExportEmpty(root, visibleRows.length === 0);
 
     if (empty) {
         empty.hidden = visibleRows.length > 0;
@@ -649,9 +653,10 @@ function renderHpReportPreview(reportRoot, rows, sections, options) {
 
     const params = buildHpExportParams(options);
     const exportLink = reportRoot.querySelector('[data-hp-export]');
+    setExportEmpty(exportLink, visibleRows.length === 0);
     if (exportLink && exportBase) {
         const query = params.toString();
-        exportLink.setAttribute('href', query ? `${exportBase}?${query}` : exportBase);
+        setExportHref(exportLink, query ? `${exportBase}?${query}` : exportBase);
     }
 }
 

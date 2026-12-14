@@ -52,7 +52,39 @@ trait ValidatesRiskAssessmentFields
         return [
             $group => ['nullable', 'array'],
             $group.'.*' => ['string', Rule::in($allowed)],
+            DemoRiskAssessment::othersTextKey($group) => ['nullable', 'string', 'max:255'],
         ];
+    }
+
+    /**
+     * Trim the typed "Please specify" text and drop it unless Others is ticked.
+     *
+     * @return array<string, mixed>
+     */
+    protected function riskAssessmentOthersTextMerge(string $group): array
+    {
+        $key = DemoRiskAssessment::othersTextKey($group);
+        $raw = $this->input($key);
+        $text = is_string($raw) ? trim($raw) : $raw;
+
+        return [$key => $text];
+    }
+
+    /**
+     * Others requires its typed text (checked after the None/Others cleanup).
+     */
+    protected function validateRiskAssessmentOthersText(\Illuminate\Validation\Validator $validator, string $group): void
+    {
+        $selected = $this->input($group);
+        if (! is_array($selected) || ! in_array('others', $selected, true)) {
+            return;
+        }
+
+        $key = DemoRiskAssessment::othersTextKey($group);
+        $text = $this->input($key);
+        if (! is_string($text) || trim($text) === '') {
+            $validator->errors()->add($key, 'Please specify the others.');
+        }
     }
 
     /**

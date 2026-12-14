@@ -36,9 +36,7 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
         return array_merge([
             'household_no' => '121',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
-            'address' => '123 Layuan St., Brgy. La Medalla',
             'latitude' => '7.12345678',
             'longitude' => '125.12345678',
             'accomplished_by' => 'Maria BHW',
@@ -89,8 +87,6 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
         $this->assertDatabaseHas('households', [
             'id' => $household->id,
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
-            'address' => '123 Layuan St., Brgy. La Medalla',
             'accomplished_by' => 'Maria BHW',
         ]);
         $this->assertSame('2026-01-15', $household->date_registered?->format('Y-m-d'));
@@ -100,7 +96,6 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
     {
         $this->post(route('household-profiling.store'), $this->validHouseholdPayload([
             'zone' => 'Zone 3',
-            'street' => 'Dalipay St.',
         ]))->assertRedirect();
 
         $household = Household::query()->firstOrFail();
@@ -121,15 +116,12 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-810',
             'zone' => 'Zone 1',
-            'street' => 'Layuan St.',
             'accomplished_by' => 'Before Edit',
         ]);
 
         $this->put(route('household-profiling.update', ['householdNo' => 'HH-810']), $this->validHouseholdPayload([
             'zone' => 'Zone 5',
-            'street' => 'Cateel Bay St.',
             'accomplished_by' => 'After Edit',
-            'address' => 'Updated Address',
             'household_no' => '999',
         ]))
             ->assertRedirect(route('household-profiling.view', ['householdNo' => 'HH-810']));
@@ -137,9 +129,7 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
         $household->refresh();
         $this->assertSame('HH-810', $household->household_no);
         $this->assertSame('Zone 5', $household->zone);
-        $this->assertSame('Cateel Bay St.', $household->street);
         $this->assertSame('After Edit', $household->accomplished_by);
-        $this->assertSame('Updated Address', $household->address);
 
         $this->get(route('household-profiling.view', ['householdNo' => 'HH-810']))
             ->assertOk()
@@ -179,7 +169,6 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-888',
             'zone' => 'Zone 4',
-            'street' => 'Unique Db Street',
             'accomplished_by' => 'Db Only Staff',
         ]);
         Resident::factory()->create([
@@ -233,7 +222,6 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
 
         $this->put(route('household-profiling.update', ['householdNo' => 'HH-820']), $this->validHouseholdPayload([
             'zone' => 'Zone 1',
-            'street' => 'Updated St.',
         ]))->assertRedirect();
 
         $household->refresh();
@@ -278,7 +266,7 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
 
         try {
             $service->createWithHead(
-                $this->validHouseholdPayload(['street' => 'Atomic St.']),
+                $this->validHouseholdPayload(),
                 $this->validMemberPayload(['relation' => 'Head']),
                 $residents
             );
@@ -287,7 +275,7 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
             $this->assertArrayHasKey('relation', $e->errors());
         }
 
-        $this->assertSame(0, Household::query()->where('street', 'Atomic St.')->count());
+        $this->assertSame(0, Household::query()->where('household_no', '121')->count());
         $this->assertSame(0, Resident::query()->count());
     }
 
@@ -302,7 +290,6 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
         try {
             DB::transaction(function () use ($service, $residents): void {
                 $household = $service->create($this->validHouseholdPayload([
-                    'street' => 'Rollback St.',
                 ]));
                 $residents->create($household, $this->validMemberPayload([
                     'relation' => 'Head',
@@ -320,7 +307,7 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
 
         $this->assertSame($beforeHouseholds, Household::query()->count());
         $this->assertSame($beforeResidents, Resident::query()->count());
-        $this->assertSame(0, Household::query()->where('street', 'Rollback St.')->count());
+        $this->assertSame(0, Household::query()->where('household_no', '121')->count());
     }
 
     public function test_create_persists_client_household_no_independent_of_democatalog(): void

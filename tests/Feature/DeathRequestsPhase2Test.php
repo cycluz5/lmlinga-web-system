@@ -249,8 +249,6 @@ class DeathRequestsPhase2Test extends TestCase
             $household = Household::factory()->create([
                 'household_no' => 'HH-151',
                 'zone' => 'Zone 2',
-                'street' => 'Layuan St.',
-                'address' => 'Layuan St., Brgy. La Medalla',
             ]);
         }
 

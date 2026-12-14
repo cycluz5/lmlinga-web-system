@@ -49,6 +49,9 @@ class RiskAssessmentHistoryController extends Controller
             'demoMember' => $member,
             'assessments' => $assessments,
             'riskAssessmentEligible' => $eligible,
+            'riskAssessmentYearly' => ($ctx['resident'] ?? null) instanceof Resident
+                ? RiskAssessmentService::yearlyStatusForResident($ctx['resident'])
+                : null,
             'riskAssessmentErdActive' => $member && $ctx['source'] === 'db' && $ctx['resident'] !== null
                 && RiskAssessmentErdMode::isActive(),
         ]);
@@ -90,7 +93,34 @@ class RiskAssessmentHistoryController extends Controller
     ): RedirectResponse {
         $ctx = $this->identity->resolvePersistedOrFail($householdNo, $memberId);
 
-        $this->service->createForResident($ctx['resident'], $request->assessmentPayload());
+        $payload = $request->assessmentPayload();
+
+        // Partial form: ask before saving (all-empty is rejected by the service).
+        $emptySections = RiskAssessmentService::emptySections($payload);
+        $sectionKeys = array_keys(RiskAssessmentService::WIZARD_SECTIONS);
+        if ($emptySections !== []
+            && count($emptySections) < count($sectionKeys)
+            && ! $request->acknowledgesIncomplete()) {
+            $incomplete = array_map(
+                static fn (string $key): array => [
+                    'key' => $key,
+                    'label' => RiskAssessmentService::WIZARD_SECTIONS[$key],
+                    'step' => array_search($key, $sectionKeys, true) + 1,
+                ],
+                $emptySections
+            );
+
+            return redirect()
+                ->route('household-profiling.members.risk-assessment.create', [
+                    'householdNo' => $ctx['householdNo'],
+                    'memberId' => $ctx['memberId'],
+                ])
+                ->withInput()
+                ->with('incomplete_sections', $incomplete)
+                ->with('incomplete_step', $incomplete[0]['step']);
+        }
+
+        $this->service->createForResident($ctx['resident'], $payload);
 
         return redirect()
             ->route('household-profiling.members.risk-assessment', [
@@ -189,7 +219,7 @@ class RiskAssessmentHistoryController extends Controller
         }
 
         if ($ctx['source'] === 'db' && $ctx['resident'] !== null) {
-            $this->service->updateSectionForResident(
+            $saved = $this->service->updateSectionForResident(
                 $ctx['resident'],
                 $id,
                 $sectionKey,
@@ -203,7 +233,9 @@ class RiskAssessmentHistoryController extends Controller
                     'assessmentId' => $id,
                     'section' => $sectionKey,
                 ])
-                ->with('status', 'Risk assessment section saved.');
+                ->with('status', $saved
+                    ? 'Risk assessment section saved.'
+                    : RiskAssessmentService::NO_CHANGES_MESSAGE);
         }
 
         abort(404);

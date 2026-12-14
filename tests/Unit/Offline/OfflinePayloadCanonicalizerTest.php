@@ -62,7 +62,6 @@ class OfflinePayloadCanonicalizerTest extends TestCase
         $payload = [
             'zone' => 'Zone 2',
             'household_no' => '121',
-            'street' => 'Layuan St.',
         ];
 
         $first = OfflinePayloadCanonicalizer::operationHash(
@@ -72,7 +71,6 @@ class OfflinePayloadCanonicalizerTest extends TestCase
         $second = OfflinePayloadCanonicalizer::operationHash(
             OfflineOperationType::HOUSEHOLD_CREATE,
             [
-                'street' => 'Layuan St.',
                 'household_no' => '121',
                 'zone' => 'Zone 2',
             ]

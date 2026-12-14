@@ -37,7 +37,6 @@ class OperationTimbangPersistenceTest extends TestCase
         $household = Household::factory()->create(array_merge([
             'household_no' => 'HH-'.fake()->unique()->numberBetween(800, 899),
             'zone' => 'Zone 2',
-            'street' => 'Timbang St.',
         ], $householdOverrides));
 
         $resident = Resident::factory()->create(array_merge([

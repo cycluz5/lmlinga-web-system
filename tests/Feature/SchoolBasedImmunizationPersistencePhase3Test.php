@@ -33,7 +33,6 @@ class SchoolBasedImmunizationPersistencePhase3Test extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-980',
             'zone' => 'Zone 1',
-            'street' => 'SBI Persist St.',
         ]);
 
         $resident = Resident::factory()->create(array_merge([

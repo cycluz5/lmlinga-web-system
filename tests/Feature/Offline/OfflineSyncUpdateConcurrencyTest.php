@@ -21,9 +21,7 @@ class OfflineSyncUpdateConcurrencyTest extends TestCase
         $this->actingAsFieldStaff();
         $household = Household::factory()->create([
             'zone' => 'Zone 1',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
-            'address' => null,
             'latitude' => null,
             'longitude' => null,
             'accomplished_by' => null,
@@ -31,7 +29,7 @@ class OfflineSyncUpdateConcurrencyTest extends TestCase
 
         $response = $this->postOfflineSync($this->offlineEnvelope(
             OfflineOperationType::HOUSEHOLD_UPDATE,
-            $this->householdUpdatePayload($household, ['street' => 'Cateel Bay St.']),
+            $this->householdUpdatePayload($household, ['zone' => 'Zone 4']),
             [
                 'parent_server' => ['household_id' => $household->getKey()],
                 'base_snapshot' => ['field_hash' => OfflineFieldHasher::household($household)],
@@ -40,23 +38,22 @@ class OfflineSyncUpdateConcurrencyTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('code', 'SYNCED');
-        $this->assertSame('Cateel Bay St.', (string) $household->fresh()->street);
+        $this->assertSame('Zone 4', (string) $household->fresh()->zone);
     }
 
     public function test_changed_household_returns_409(): void
     {
         $this->actingAsFieldStaff();
         $household = Household::factory()->create([
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
         ]);
         $staleHash = OfflineFieldHasher::household($household);
 
-        $household->forceFill(['street' => 'Dalipay St.'])->save();
+        $household->forceFill(['zone' => 'Zone 3'])->save();
 
         $response = $this->postOfflineSync($this->offlineEnvelope(
             OfflineOperationType::HOUSEHOLD_UPDATE,
-            $this->householdUpdatePayload($household->fresh(), ['street' => 'Cateel Bay St.']),
+            $this->householdUpdatePayload($household->fresh(), ['zone' => 'Zone 4']),
             [
                 'parent_server' => ['household_id' => $household->getKey()],
                 'base_snapshot' => ['field_hash' => $staleHash],
@@ -65,7 +62,7 @@ class OfflineSyncUpdateConcurrencyTest extends TestCase
 
         $response->assertStatus(409);
         $response->assertJsonPath('code', 'TARGET_CHANGED');
-        $this->assertSame('Dalipay St.', (string) $household->fresh()->street);
+        $this->assertSame('Zone 3', (string) $household->fresh()->zone);
         $this->assertNoAppliedReceipt();
     }
 
@@ -135,7 +132,6 @@ class OfflineSyncUpdateConcurrencyTest extends TestCase
     {
         $this->actingAsFieldStaff();
         $household = Household::factory()->create([
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
             'updated_at' => '2026-01-15 10:00:00',
         ]);
@@ -143,7 +139,7 @@ class OfflineSyncUpdateConcurrencyTest extends TestCase
         $updatedAt = $household->fresh()->updated_at?->format('Y-m-d H:i:s');
 
         DB::table('households')->where('id', $household->getKey())->update([
-            'street' => 'Changed In Place St.',
+            'zone' => 'Zone 6',
             'updated_at' => $updatedAt,
         ]);
 
@@ -151,7 +147,7 @@ class OfflineSyncUpdateConcurrencyTest extends TestCase
 
         $response = $this->postOfflineSync($this->offlineEnvelope(
             OfflineOperationType::HOUSEHOLD_UPDATE,
-            $this->householdUpdatePayload($household, ['street' => 'Client St.']),
+            $this->householdUpdatePayload($household, ['zone' => 'Zone 5']),
             [
                 'parent_server' => ['household_id' => $household->getKey()],
                 'base_snapshot' => ['field_hash' => $staleHash],
@@ -160,19 +156,18 @@ class OfflineSyncUpdateConcurrencyTest extends TestCase
 
         $response->assertStatus(409);
         $response->assertJsonPath('code', 'TARGET_CHANGED');
-        $this->assertSame('Changed In Place St.', (string) $household->fresh()->street);
+        $this->assertSame('Zone 6', (string) $household->fresh()->zone);
     }
 
     public function test_successful_update_replay_returns_already_applied(): void
     {
         $this->actingAsFieldStaff();
         $household = Household::factory()->create([
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
         ]);
         $envelope = $this->offlineEnvelope(
             OfflineOperationType::HOUSEHOLD_UPDATE,
-            $this->householdUpdatePayload($household, ['street' => 'Cateel Bay St.']),
+            $this->householdUpdatePayload($household, ['zone' => 'Zone 4']),
             [
                 'parent_server' => ['household_id' => $household->getKey()],
                 'base_snapshot' => ['field_hash' => OfflineFieldHasher::household($household)],
@@ -184,7 +179,7 @@ class OfflineSyncUpdateConcurrencyTest extends TestCase
 
         $replay->assertOk();
         $replay->assertJsonPath('code', 'ALREADY_APPLIED');
-        $this->assertSame('Cateel Bay St.', (string) $household->fresh()->street);
+        $this->assertSame('Zone 4', (string) $household->fresh()->zone);
     }
 
     public function test_missing_household_target_returns_409(): void
@@ -195,7 +190,6 @@ class OfflineSyncUpdateConcurrencyTest extends TestCase
             OfflineOperationType::HOUSEHOLD_UPDATE,
             [
                 'zone' => 'Zone 1',
-                'street' => 'Layuan St.',
                 'date_registered' => '2026-01-15',
             ],
             [

@@ -61,9 +61,11 @@
                         type="button"
                         class="lml-hr-child-care__export-btn lml-focus-ring"
                         data-hr-cc-export
+                        data-export-trigger
+                         @if (! $hasRecords) data-export-empty="1" aria-disabled="true" disabled @endif
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
-                        <span>Export Data</span>
+                        <span>View Data</span>
                     </button>
                 </div>
             </header>

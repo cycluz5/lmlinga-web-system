@@ -13,6 +13,7 @@ use App\Support\UiRole;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Tests\TestCase;
 
@@ -43,7 +44,6 @@ class RiskAssessmentPersistenceTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $overrides['household_no'] ?? 'HH-930',
             'zone' => 'Zone 1',
-            'street' => 'Risk St.',
         ]);
 
         $resident = Resident::factory()->create([
@@ -101,6 +101,7 @@ class RiskAssessmentPersistenceTest extends TestCase
         foreach ([
             'resident_id', 'assessment_no', 'conducted_at',
             'red_flags', 'past_medical', 'family_history', 'dietary',
+            'red_flags_others', 'past_medical_others', 'family_history_others',
             'tobacco', 'alcohol', 'physical_activity',
             'height_cm', 'weight_kg', 'bmi', 'waist_cm',
             'systolic', 'diastolic', 'bp_status', 'bp_reading', 'bmi_label',
@@ -175,11 +176,27 @@ class RiskAssessmentPersistenceTest extends TestCase
         $this->assertSame(0, RiskAssessment::query()->count());
     }
 
-    public function test_all_optional_fields_may_be_omitted(): void
+    public function test_empty_submission_saves_nothing_and_shows_error(): void
     {
         ['household' => $household, 'resident' => $resident] = $this->seedPersistedResident();
 
-        $this->post($this->storeRoute($household, $resident), [])->assertRedirect();
+        $createUrl = route('household-profiling.members.risk-assessment.create', [
+            'householdNo' => $household->household_no,
+            'memberId' => $resident->member_no,
+        ]);
+
+        $this->from($createUrl)->post($this->storeRoute($household, $resident), [])
+            ->assertRedirect($createUrl)
+            ->assertSessionHasErrors(['assessment' => 'Risk assessment was not saved because no data was entered.']);
+
+        $this->assertSame(0, RiskAssessment::query()->count());
+    }
+
+    public function test_only_one_field_is_enough_and_other_fields_may_be_omitted(): void
+    {
+        ['household' => $household, 'resident' => $resident] = $this->seedPersistedResident();
+
+        $this->post($this->storeRoute($household, $resident), ['height_cm' => '170', 'acknowledge_incomplete' => 1])->assertRedirect();
 
         $this->assertSame(1, RiskAssessment::query()->count());
         $row = RiskAssessment::query()->first();
@@ -979,5 +996,165 @@ class RiskAssessmentPersistenceTest extends TestCase
         $this->assertStringNotContainsString('Kristine Reyes', $html);
         $this->assertSame(0, RiskAssessment::query()->count());
         $this->assertSame([], session(DemoRiskAssessment::SESSION_KEY, []));
+    }
+
+
+    // ---- "Others" with a typed Please specify (Red Flags / Past Medical / Family History) ----
+
+    /**
+     * @return array<string, array{0: string, 1: string, 2: string}>
+     */
+    public static function othersGroups(): array
+    {
+        return [
+            'red flags' => ['red_flags', 'red-flags', 'chest_pain'],
+            'past medical' => ['past_medical', 'past-medical', 'asthma'],
+            'family history' => ['family_history', 'family-history', 'stroke'],
+        ];
+    }
+
+    /**
+     * @return array{household: Household, resident: Resident}
+     */
+    private function seedOthersResident(): array
+    {
+        $household = Household::factory()->create(['household_no' => 'HH-940', 'zone' => 'Zone 1']);
+        $resident = Resident::factory()->create([
+            'household_id' => $household->id,
+            'member_no' => 'MB-940',
+            'first_name' => 'Olga',
+            'last_name' => 'Others',
+            'birthday' => '1990-05-01',
+            'sex' => 'Female',
+        ]);
+
+        return ['household' => $household, 'resident' => $resident];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function othersSectionParams(Household $household, Resident $resident, string $slug): array
+    {
+        return [
+            'householdNo' => $household->household_no,
+            'memberId' => $resident->member_no,
+            'assessmentId' => 'RA-001',
+            'section' => $slug,
+        ];
+    }
+
+    #[DataProvider('othersGroups')]
+    public function test_others_with_text_persists_and_shows_on_section_view_and_edit(string $group, string $slug, string $sample = ''): void
+    {
+        ['household' => $household, 'resident' => $resident] = $this->seedOthersResident();
+
+        $this->post($this->storeRoute($household, $resident), $this->validStorePayload([
+            $group => ['others'],
+            $group.'_others' => '  Dengue <b>fever</b>  ',
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+
+        $row = RiskAssessment::query()->firstOrFail();
+        $this->assertSame(['others'], $row->{$group});
+        $this->assertSame('Dengue <b>fever</b>', $row->{$group.'_others'});
+
+        $params = $this->othersSectionParams($household, $resident, $slug);
+        foreach (['household-profiling.members.risk-assessment.section', 'household-profiling.members.risk-assessment.section.edit'] as $name) {
+            $html = $this->get(route($name, $params))->assertOk()->getContent();
+            $this->assertStringContainsString('value="Dengue &lt;b&gt;fever&lt;/b&gt;"', $html);
+            $this->assertStringNotContainsString('<b>fever</b>', $html);
+            $this->assertStringContainsString('name="'.$group.'_others"', $html);
+        }
+    }
+
+    #[DataProvider('othersGroups')]
+    public function test_others_without_text_fails_validation_on_store(string $group, string $slug, string $sample = ''): void
+    {
+        ['household' => $household, 'resident' => $resident] = $this->seedOthersResident();
+
+        foreach ([null, '', '   '] as $text) {
+            $this->post($this->storeRoute($household, $resident), $this->validStorePayload([
+                $group => ['others'],
+                $group.'_others' => $text,
+            ]))->assertSessionHasErrors([$group.'_others' => 'Please specify the others.']);
+        }
+
+        $this->assertSame(0, RiskAssessment::query()->count());
+
+        $this->post($this->storeRoute($household, $resident), $this->validStorePayload([
+            $group => ['others'],
+            $group.'_others' => str_repeat('a', 256),
+        ]))->assertSessionHasErrors($group.'_others');
+        $this->assertSame(0, RiskAssessment::query()->count());
+    }
+
+    #[DataProvider('othersGroups')]
+    public function test_others_text_is_discarded_when_others_is_not_ticked_or_none_is_chosen(string $group, string $slug, string $sample = ''): void
+    {
+        ['household' => $household, 'resident' => $resident] = $this->seedOthersResident();
+
+        $this->post($this->storeRoute($household, $resident), $this->validStorePayload([
+            $group => [$sample],
+            $group.'_others' => 'Should be dropped',
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->post($this->storeRoute($household, $resident), $this->validStorePayload([
+            $group => ['others', 'none'],
+            $group.'_others' => 'Also dropped',
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+
+        $rows = RiskAssessment::query()->orderBy('id')->get();
+        $this->assertCount(2, $rows);
+        $this->assertSame([$sample], $rows[0]->{$group});
+        $this->assertNull($rows[0]->{$group.'_others'});
+        $this->assertSame(['none'], $rows[1]->{$group});
+        $this->assertNull($rows[1]->{$group.'_others'});
+    }
+
+    #[DataProvider('othersGroups')]
+    public function test_section_update_requires_others_text_and_clears_it_when_unticked(string $group, string $slug, string $sample = ''): void
+    {
+        ['household' => $household, 'resident' => $resident] = $this->seedOthersResident();
+        $this->post($this->storeRoute($household, $resident), $this->validStorePayload())->assertRedirect();
+        $url = route('household-profiling.members.risk-assessment.section.update', $this->othersSectionParams($household, $resident, $slug));
+
+        $this->put($url, [$group => ['others']])
+            ->assertSessionHasErrors([$group.'_others' => 'Please specify the others.']);
+
+        $this->put($url, [$group => [$sample, 'others'], $group.'_others' => 'Goiter'] )
+            ->assertSessionHasNoErrors();
+        $row = RiskAssessment::query()->firstOrFail();
+        $this->assertContains('others', $row->{$group});
+        $this->assertSame('Goiter', $row->{$group.'_others'});
+        $this->assertSame('Goiter', app(\App\Support\RiskAssessmentService::class)->toPresentation($row)[$group.'_others']);
+
+        // Unticking Others (or ticking None) drops the stored text.
+        $this->put($url, [$group => [$sample], $group.'_others' => 'Goiter'])->assertSessionHasNoErrors();
+        $this->assertNull($row->refresh()->{$group.'_others'});
+
+        $this->put($url, [$group => ['others'], $group.'_others' => 'Goiter'])->assertSessionHasNoErrors();
+        $this->put($url, [$group => ['none'], $group.'_others' => 'Goiter'])->assertSessionHasNoErrors();
+        $row->refresh();
+        $this->assertSame(['none'], $row->{$group});
+        $this->assertNull($row->{$group.'_others'});
+    }
+
+    public function test_others_text_is_independent_per_group(): void
+    {
+        ['household' => $household, 'resident' => $resident] = $this->seedOthersResident();
+
+        $this->post($this->storeRoute($household, $resident), $this->validStorePayload([
+            'red_flags' => ['others'],
+            'red_flags_others' => 'Nosebleed',
+            'past_medical' => ['others'],
+            'past_medical_others' => 'Gout',
+            'family_history' => ['others'],
+            'family_history_others' => 'Lupus',
+        ]))->assertRedirect()->assertSessionHasNoErrors();
+
+        $row = RiskAssessment::query()->firstOrFail();
+        $this->assertSame('Nosebleed', $row->red_flags_others);
+        $this->assertSame('Gout', $row->past_medical_others);
+        $this->assertSame('Lupus', $row->family_history_others);
     }
 }

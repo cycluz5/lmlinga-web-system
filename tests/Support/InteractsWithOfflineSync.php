@@ -43,9 +43,7 @@ trait InteractsWithOfflineSync
         return array_merge([
             'household_no' => '121',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
-            'address' => '123 Layuan St., Brgy. La Medalla',
             'latitude' => '7.12345678',
             'longitude' => '125.12345678',
             'accomplished_by' => 'Maria BHW',
@@ -136,9 +134,7 @@ trait InteractsWithOfflineSync
     {
         return array_merge([
             'zone' => (string) ($household->zone ?? 'Zone 2'),
-            'street' => (string) ($household->street ?? 'Layuan St.'),
             'date_registered' => $household->date_registered?->format('Y-m-d') ?? '2026-01-15',
-            'address' => $household->address,
             'latitude' => $household->latitude,
             'longitude' => $household->longitude,
             'accomplished_by' => $household->accomplished_by,

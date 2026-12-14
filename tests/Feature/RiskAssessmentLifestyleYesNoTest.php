@@ -152,6 +152,7 @@ class RiskAssessmentLifestyleYesNoTest extends TestCase
     private function erdPayload(array $overrides = []): array
     {
         return array_merge([
+            'acknowledge_incomplete' => 1,
             'tobacco' => 'never',
             'alcohol' => 'light',
             'dietary' => 'yes',

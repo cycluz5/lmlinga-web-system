@@ -3,6 +3,8 @@
  * Filters operate on displayed rows only. Export downloads a PDF.
  */
 
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
+
 function showMaternalToast(root, message) {
     const toast = root.querySelector('[data-hr-mc-toast]');
     if (!toast) {
@@ -143,6 +145,7 @@ function applyMaternalFilters(root) {
     }
 
     updateMaternalStats(root, rows);
+    syncExportEmpty(root, visible === 0);
 
     if (empty) {
         updateMaternalEmptyState(root, empty, visible);
@@ -459,9 +462,10 @@ function renderHrmcReportPreview(reportRoot, rows, columnPages, options) {
 
     const params = hrmcBuildExportParams(options);
     const exportLink = reportRoot.querySelector('[data-hrmc-export]');
+    setExportEmpty(exportLink, visibleRows.length === 0);
     if (exportLink && exportBase) {
         const query = params.toString();
-        exportLink.setAttribute('href', query ? `${exportBase}?${query}` : exportBase);
+        setExportHref(exportLink, query ? `${exportBase}?${query}` : exportBase);
     }
 }
 

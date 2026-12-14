@@ -22,7 +22,6 @@ class HouseholdProfilingReportBuilderTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-960',
             'zone' => 'Zone 5',
-            'street' => 'Builder St.',
             'date_registered' => '2026-01-15',
         ]);
         Resident::factory()->create([
@@ -54,7 +53,6 @@ class HouseholdProfilingReportBuilderTest extends TestCase
         Household::factory()->create([
             'household_no' => 'HH-961',
             'zone' => 'Zone 6',
-            'street' => 'Prefill St.',
             'date_registered' => '2026-01-15',
         ]);
 
@@ -70,7 +68,6 @@ class HouseholdProfilingReportBuilderTest extends TestCase
         Household::factory()->create([
             'household_no' => 'HH-962',
             'zone' => 'Zone 7',
-            'street' => 'Link St.',
             'date_registered' => '2026-01-15',
         ]);
 

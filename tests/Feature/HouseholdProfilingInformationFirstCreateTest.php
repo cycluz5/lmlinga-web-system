@@ -34,9 +34,7 @@ class HouseholdProfilingInformationFirstCreateTest extends TestCase
         return array_merge([
             'household_no' => '088',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
-            'address' => '88 Layuan St., Brgy. La Medalla',
             'accomplished_by' => 'Maria BHW',
         ], $overrides);
     }

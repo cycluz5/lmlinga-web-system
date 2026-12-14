@@ -66,7 +66,7 @@ class HealthRecordsDeathTest extends TestCase
         $this->assertStringNotContainsString('Select a resident', $html);
         $this->assertStringNotContainsString('data-hr-death-record', $html);
         $this->assertStringNotContainsString('Record death', $html);
-        // Export Data now lands on the Report Builder's choices page first
+        // View Data now lands on the Report Builder's choices page first
         // (same pattern as Environmental Health and Household Profiling),
         // not a direct download link.
         $this->assertStringContainsString(route('health-records.death.report-builder'), $html);
@@ -918,8 +918,6 @@ class HealthRecordsDeathTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-151',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
-            'address' => 'Layuan St., Brgy. La Medalla',
         ]);
 
         Resident::factory()->create([
@@ -960,8 +958,6 @@ class HealthRecordsDeathTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-153',
             'zone' => 'Zone 1',
-            'street' => 'Layuan St.',
-            'address' => 'Layuan St., Brgy. La Medalla',
         ]);
 
         Resident::factory()->create([

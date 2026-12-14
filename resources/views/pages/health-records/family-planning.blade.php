@@ -2,7 +2,7 @@
     Health Records — Family Planning barangay-wide summary (Figma-aligned).
 
     Data: App\Support\HealthRecordsFamilyPlanning — persisted family planning
-    records only. Filters are client-side. Export Data lands on the Report
+    records only. Filters are client-side. View Data lands on the Report
     Builder's choices page (zone/year/month) before generating the PDF.
 --}}
 @extends('layouts.dashboard')
@@ -40,10 +40,12 @@
                         type="button"
                         class="lml-hr-fp__export-btn lml-focus-ring"
                         data-hr-fp-export
-                        aria-label="Export Family Planning data"
+                        data-export-trigger
+                         @if (! $hasRecords) data-export-empty="1" aria-disabled="true" disabled @endif
+                        aria-label="View Family Planning data"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
-                        <span>Export Data</span>
+                        <span>View Data</span>
                     </button>
                 </div>
             </div>

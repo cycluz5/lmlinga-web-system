@@ -163,6 +163,8 @@
                             </div>
                         </form>
 
+                        @include('pages.household-profiling.partials.risk-assessment-yearly-flag', ['yearly' => $riskAssessmentYearly ?? null])
+
                         @if ($riskAssessmentEligible)
                         <a
                             href="{{ $createUrl }}"

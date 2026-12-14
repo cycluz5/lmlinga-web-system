@@ -130,8 +130,8 @@ class HealthRecordsDewormingTest extends TestCase
         $html = $response->getContent();
 
         $this->assertStringContainsString('data-hr-dw-export', $html);
-        $this->assertStringContainsString('aria-label="Export Deworming data"', $html);
-        $this->assertMatchesRegularExpression('/>\s*Export Data\s*<\/span>/u', $html);
+        $this->assertStringContainsString('aria-label="View Deworming data"', $html);
+        $this->assertMatchesRegularExpression('/>\s*View Data\s*<\/span>/u', $html);
         $this->assertStringNotContainsString('data-hr-dw-add', $html);
         $this->assertStringNotContainsString('data-hr-cc-non-residents', $html);
     }

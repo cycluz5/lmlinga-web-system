@@ -33,6 +33,7 @@ class StoreRiskAssessmentRequest extends FormRequest
             $merge[$group] = DemoRiskAssessment::applyNoneExclusive(
                 array_map(static fn (mixed $v): string => trim((string) $v), $list)
             );
+            $merge += $this->riskAssessmentOthersTextMerge($group);
         }
 
         if (RiskAssessmentErdMode::isActive()) {
@@ -58,7 +59,18 @@ class StoreRiskAssessmentRequest extends FormRequest
             }
         }
 
+        $merge['acknowledge_incomplete'] = $this->boolean('acknowledge_incomplete');
+
         $this->merge($merge);
+    }
+
+    /**
+     * True when the user chose "Save anyway" for a partially filled form.
+     * Never part of assessmentPayload(); it is not stored.
+     */
+    public function acknowledgesIncomplete(): bool
+    {
+        return $this->boolean('acknowledge_incomplete');
     }
 
     /**
@@ -67,6 +79,7 @@ class StoreRiskAssessmentRequest extends FormRequest
     public function rules(): array
     {
         $base = array_merge([
+            'acknowledge_incomplete' => ['sometimes', 'boolean'],
             'tobacco' => ['nullable', 'string', Rule::in(array_merge([''], DemoRiskAssessment::allowedKeysForGroup('tobacco')))],
             'alcohol' => ['nullable', 'string', Rule::in(array_merge([''], DemoRiskAssessment::allowedKeysForGroup('alcohol')))],
             'physical_activity' => ['nullable', 'string', Rule::in(array_merge([''], DemoRiskAssessment::allowedKeysForGroup('physical_activity')))],
@@ -110,6 +123,7 @@ class StoreRiskAssessmentRequest extends FormRequest
                         'None cannot be combined with other conditions.'
                     );
                 }
+                $this->validateRiskAssessmentOthersText($validator, $group);
             }
         });
     }
@@ -126,6 +140,9 @@ class StoreRiskAssessmentRequest extends FormRequest
                 'red_flags' => $validated['red_flags'] ?? [],
                 'past_medical' => $validated['past_medical'] ?? [],
                 'family_history' => $validated['family_history'] ?? [],
+                'red_flags_others' => $validated['red_flags_others'] ?? null,
+                'past_medical_others' => $validated['past_medical_others'] ?? null,
+                'family_history_others' => $validated['family_history_others'] ?? null,
                 'tobacco' => $validated['tobacco'] ?? '',
                 'alcohol' => $validated['alcohol'] ?? '',
                 'dietary' => $validated['dietary'] ?? '',
@@ -142,6 +159,9 @@ class StoreRiskAssessmentRequest extends FormRequest
             'red_flags' => $validated['red_flags'] ?? [],
             'past_medical' => $validated['past_medical'] ?? [],
             'family_history' => $validated['family_history'] ?? [],
+            'red_flags_others' => $validated['red_flags_others'] ?? null,
+            'past_medical_others' => $validated['past_medical_others'] ?? null,
+            'family_history_others' => $validated['family_history_others'] ?? null,
             'tobacco' => $validated['tobacco'] ?? '',
             'alcohol' => $validated['alcohol'] ?? '',
             'dietary' => $validated['dietary'] ?? '',

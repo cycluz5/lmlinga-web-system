@@ -121,6 +121,10 @@ export function syncExportControls(root, offline) {
             return;
         }
         el.removeAttribute(LOCK_ATTR);
+        if (el.getAttribute('data-export-empty') === '1') {
+            // Still inert because there are no records: keep that state.
+            return;
+        }
         el.removeAttribute('aria-disabled');
         if (isAnchor(el)) {
             if (el.getAttribute('tabindex') === '-1') {

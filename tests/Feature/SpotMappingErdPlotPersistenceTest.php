@@ -313,7 +313,6 @@ class SpotMappingErdPlotPersistenceTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-730',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
             'latitude' => null,
             'longitude' => null,

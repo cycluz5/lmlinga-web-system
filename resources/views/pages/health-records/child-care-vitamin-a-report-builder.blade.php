@@ -100,15 +100,19 @@
             <p class="lml-hr-va-report__count">{{ $targetTotal }} target population in preview</p>
             <div class="lml-hr-va-report__actions">
                 <a
-                    class="lml-hr-va-report__export-btn lml-focus-ring"
+                    class="lml-hr-va-report__export-btn lml-focus-ring{{ $targetTotal === 0 ? ' is-disabled' : '' }}"
                     data-hrva-export
-                    href="{{ $exportUrl }}"
+                    data-export-trigger
+                    data-signatory-export
+                    @if ($targetTotal === 0) data-export-empty="1" aria-disabled="true" tabindex="-1" role="link" data-export-href="{{ $exportUrl }}" @else href="{{ $exportUrl }}" @endif
                 >
                     <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
                     <span>Export PDF</span>
                 </a>
             </div>
         </div>
+
+        <x-lml.signatory-fields />
 
         <div class="lml-hr-va-report__preview-letterhead">
             <div class="lml-hr-va-report__preview-brand">

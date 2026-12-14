@@ -3,6 +3,8 @@
  * Client filters hide recorded rows; empty copy distinguishes no records vs no matches.
  */
 
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
+
 function showDewormingToast(root, message) {
     const toast = root.querySelector('[data-hr-dw-toast], [data-hr-dw-record-toast]');
     if (!toast) {
@@ -63,6 +65,8 @@ function applyDewormingFilters(root) {
     if (results) {
         results.textContent = `Showing ${visible} of ${total} members`;
     }
+
+    syncExportEmpty(root, visible === 0);
 
     if (empty) {
         empty.hidden = visible > 0;
@@ -360,9 +364,10 @@ function renderHrdwReportPreview(reportRoot, rows, options) {
 
     const params = hrdwBuildExportParams(options);
     const exportLink = reportRoot.querySelector('[data-hrdw-export]');
+    setExportEmpty(exportLink, visibleRows.length === 0);
     if (exportLink && exportBase) {
         const query = params.toString();
-        exportLink.setAttribute('href', query ? `${exportBase}?${query}` : exportBase);
+        setExportHref(exportLink, query ? `${exportBase}?${query}` : exportBase);
     }
 }
 

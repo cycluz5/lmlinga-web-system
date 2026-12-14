@@ -257,10 +257,14 @@
                                                 value="{{ $key }}"
                                                 class="lml-focus-ring"
                                                 @checked(old('red_flags') !== null ? in_array($key, (array) old('red_flags'), true) : $selected('red_flags', $key))
+                                                @if ($key === 'others') data-risk-assess-others-toggle @endif
                                                 @if ($key === 'none') data-risk-assess-none @endif
                                             >
                                             <span>{{ $label }}</span>
                                         </label>
+                                        @if ($key === 'others')
+                                            @include('pages.household-profiling.partials.risk-assessment-others', ['group' => 'red_flags', 'value' => old('red_flags_others', $assessment['red_flags_others'] ?? ''), 'show' => old('red_flags') !== null ? in_array('others', (array) old('red_flags'), true) : $selected('red_flags', 'others'), 'isView' => $readonly])
+                                        @endif
                                     @endforeach
                                 </div>
                             </div>
@@ -296,9 +300,13 @@
                                                 value="{{ $key }}"
                                                 class="lml-focus-ring"
                                                 @checked(old('past_medical') !== null ? in_array($key, (array) old('past_medical'), true) : $selected('past_medical', $key))
+                                                @if ($key === 'others') data-risk-assess-others-toggle @endif
                                             >
                                             <span>{{ $label }}</span>
                                         </label>
+                                        @if ($key === 'others')
+                                            @include('pages.household-profiling.partials.risk-assessment-others', ['group' => 'past_medical', 'value' => old('past_medical_others', $assessment['past_medical_others'] ?? ''), 'show' => old('past_medical') !== null ? in_array('others', (array) old('past_medical'), true) : $selected('past_medical', 'others'), 'isView' => $readonly])
+                                        @endif
                                     @endforeach
                                 </div>
                                 <label class="lml-risk-assess__check-row lml-risk-assess__check-row--none">
@@ -343,10 +351,14 @@
                                                 value="{{ $key }}"
                                                 class="lml-focus-ring"
                                                 @checked(old('family_history') !== null ? in_array($key, (array) old('family_history'), true) : $selected('family_history', $key))
+                                                @if ($key === 'others') data-risk-assess-others-toggle @endif
                                                 @if ($key === 'none') data-risk-assess-none @endif
                                             >
                                             <span>{{ $label }}</span>
                                         </label>
+                                        @if ($key === 'others')
+                                            @include('pages.household-profiling.partials.risk-assessment-others', ['group' => 'family_history', 'value' => old('family_history_others', $assessment['family_history_others'] ?? ''), 'show' => old('family_history') !== null ? in_array('others', (array) old('family_history'), true) : $selected('family_history', 'others'), 'isView' => $readonly])
+                                        @endif
                                     @endforeach
                                 </div>
                             </div>

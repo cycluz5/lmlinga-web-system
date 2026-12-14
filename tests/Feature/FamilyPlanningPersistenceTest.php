@@ -34,7 +34,6 @@ class FamilyPlanningPersistenceTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $overrides['household_no'] ?? 'HH-940',
             'zone' => 'Zone 1',
-            'street' => 'FP St.',
         ]);
 
         $resident = Resident::factory()->create([

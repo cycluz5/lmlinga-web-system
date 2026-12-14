@@ -63,6 +63,8 @@ import './pages/chatbot-datasets';
 import './offline/offline-client';
 import './offline/offline-sw-register';
 import './page-loader';
+import './pages/export-empty-alert';
 import './offline/offline-export';
+import './pages/signatory-fields';
 
 window.bootstrap = bootstrap;

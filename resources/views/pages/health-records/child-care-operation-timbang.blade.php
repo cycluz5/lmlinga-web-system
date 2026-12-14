@@ -81,10 +81,12 @@
                         type="button"
                         class="lml-hr-child-care__export-btn lml-focus-ring"
                         data-hr-ot-export
-                        aria-label="Export Operation Timbang data"
+                        data-export-trigger
+                         @if ($totalRows === 0) data-export-empty="1" aria-disabled="true" disabled @endif
+                        aria-label="View Operation Timbang data"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
-                        <span>Export Data</span>
+                        <span>View Data</span>
                     </button>
                 </div>
             </header>

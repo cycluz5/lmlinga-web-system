@@ -118,6 +118,14 @@ final class VitaminAPdf
             $rowIndex++;
         }
 
+        // Bounded page (age-group rows + total): the block always fits above the footer.
+        $commands = array_merge($commands, PdfSignatureBlock::commands(
+            $y,
+            self::MARGIN_X,
+            self::PAGE_WIDTH - (self::MARGIN_X * 2),
+            PdfSignatureBlock::resolve(),
+            static fn (float $size, float $x, float $yy, string $s, string $font = 'F1'): string => self::text((int) $size, $x, $yy, $s, $font)
+        ));
         $commands[] = self::text(self::FOOTER_SIZE, self::MARGIN_X, 22, $footer, 'F1');
 
         $pages = [[

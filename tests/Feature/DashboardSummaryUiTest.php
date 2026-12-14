@@ -24,7 +24,6 @@ class DashboardSummaryUiTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-700',
             'zone' => 'Zone 1',
-            'street' => 'Rizal Street',
             'date_registered' => '2026-08-01',
         ]);
         Resident::factory()->create([
@@ -101,7 +100,7 @@ class DashboardSummaryUiTest extends TestCase
         $this->assertSame(0, substr_count($html, 'data-dash-indicator="complementary-food"'));
         $this->assertSame(0, substr_count($html, 'data-dash-indicator="lactating"'));
         $this->assertSame(1, substr_count($html, 'data-dash-indicator="hh-sanitary-toilet"'));
-        $this->assertSame(4, substr_count($html, 'lml-dash-count__icon'));
+        $this->assertSame(5, substr_count($html, 'lml-dash-count__icon'));
         $this->assertSame(0, substr_count($html, 'bi-badge-wc'));
         $this->assertSame(10, substr_count($html, 'lml-dash-indicator__pictogram'));
         $this->assertStringContainsString('lml-sidebar__link--active', $html);
@@ -134,10 +133,10 @@ class DashboardSummaryUiTest extends TestCase
         preg_match_all('/data-dash-count="([^"]+)"/', $html, $matches);
         $keys = $matches[1] ?? [];
 
-        $this->assertCount(4, $keys);
+        $this->assertCount(5, $keys);
         $this->assertSame(array_unique($keys), $keys);
         $this->assertSame(
-            ['households', 'residents', 'nhts', 'non-nhts'],
+            ['households', 'residents', 'nhts', 'non-nhts', 'pending-risk-assessment'],
             $keys
         );
         $this->assertStringContainsString('data-dash-panel="map"', $html);

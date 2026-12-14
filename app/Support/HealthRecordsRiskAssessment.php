@@ -43,6 +43,163 @@ final class HealthRecordsRiskAssessment
     }
 
     /**
+     * Residents aged MIN_AGE_YEARS+ with NO risk assessment dated in the
+     * current calendar year ("pending this year"). A resident last assessed in
+     * a previous year is pending; one assessed any time this year is not.
+     * Legacy schema: risk_assessments.conducted_at; ERD schema:
+     * risk_assessment.created_at. Excludes the Non-Resident sentinel household,
+     * soft-deleted residents/households, members without a household number,
+     * and deceased residents (resident_statuses = deceased or an approved death
+     * request). Sorted by zone then name.
+     *
+     * @return list<array{resident_id: int, full_name: string, age: int, zone: string, household_no: string, member_id: string, create_url: string, last_assessed_iso: string, last_assessed: string}>
+     */
+    public static function pendingResidents(?Carbon $now = null): array
+    {
+        $now ??= now()->timezone((string) config('app.timezone'));
+        $yearStart = $now->copy()->startOfYear()->toDateString();
+        $nextYearStart = $now->copy()->startOfYear()->addYear()->toDateString();
+
+        [$assessTable, $dateColumn] = Schema::hasTable('risk_assessments')
+            ? ['risk_assessments', 'conducted_at']
+            : (Schema::hasTable('risk_assessment') ? ['risk_assessment', 'created_at'] : [null, null]);
+
+        if ($assessTable === null || ! HealthRecordsClinicalListing::tablesReady('residents', 'households')) {
+            return [];
+        }
+
+        $residents = HealthRecordsClinicalListing::residentTable();
+        $residentPk = HealthRecordsClinicalListing::residentPk();
+        $households = HealthRecordsClinicalListing::householdTable();
+        $householdPk = HealthRecordsClinicalListing::householdPk();
+        $zoneColumn = HouseholdZoneResolver::locationColumn();
+
+        if (! Schema::hasColumn($households, 'household_no')) {
+            return [];
+        }
+
+        $lastAssessed = DB::table($assessTable.' as rl')
+            ->selectRaw('max(rl.'.$dateColumn.')')
+            ->whereColumn('rl.resident_id', 'r.'.$residentPk);
+
+        $select = [
+            'r.'.$residentPk.' as resident_id',
+            'r.first_name', 'r.middle_name', 'r.last_name', 'r.birthday',
+            'h.household_no as household_no',
+        ];
+        if (Schema::hasColumn($residents, 'member_no')) {
+            $select[] = 'r.member_no';
+        }
+        if ($zoneColumn !== null) {
+            $select[] = 'h.'.$zoneColumn.' as household_zone';
+        }
+
+        $query = DB::table($residents.' as r')
+            ->join($households.' as h', 'h.'.$householdPk, '=', 'r.household_id')
+            ->where('h.household_no', '!=', NonResidentFamilyPlanningService::SENTINEL_HOUSEHOLD_NO)
+            ->whereNotNull('r.birthday')
+            ->whereNotExists(static function ($sub) use ($assessTable, $dateColumn, $residentPk, $yearStart, $nextYearStart): void {
+                $sub->selectRaw('1')
+                    ->from($assessTable.' as ra')
+                    ->whereColumn('ra.resident_id', 'r.'.$residentPk)
+                    ->where('ra.'.$dateColumn, '>=', $yearStart)
+                    ->where('ra.'.$dateColumn, '<', $nextYearStart);
+            })
+            ->when(Schema::hasColumn($residents, 'deleted_at'), static fn ($q) => $q->whereNull('r.deleted_at'))
+            ->when(Schema::hasColumn($households, 'deleted_at'), static fn ($q) => $q->whereNull('h.deleted_at'))
+            ->select($select)
+            ->selectSub($lastAssessed, 'last_assessed_at');
+
+        $deceased = self::deceasedResidentIds();
+        $rows = [];
+
+        foreach ($query->get() as $record) {
+            $residentId = (int) $record->resident_id;
+            if (isset($deceased[$residentId])) {
+                continue;
+            }
+
+            $age = HealthRecordsClinicalListing::ageInYearsFromBirthday(self::isoBirthday($record->birthday), $now);
+            if ($age === null || $age < self::MIN_AGE_YEARS) {
+                continue;
+            }
+
+            $householdNo = DemoCatalog::normalizeHouseholdNo((string) ($record->household_no ?? ''));
+            if ($householdNo === '') {
+                continue;
+            }
+
+            $record->resident_id = $residentId;
+            $memberId = HealthRecordsClinicalListing::memberId($record);
+            if (! preg_match('/^MB-[0-9]+$/', $memberId)) {
+                // The create route only accepts MB-<digits>.
+                $memberId = ResidentMemberIdentity::syntheticMemberId($residentId);
+            }
+
+            $lastIso = self::isoDate($record->last_assessed_at ?? null);
+
+            $rows[] = [
+                'resident_id' => $residentId,
+                'full_name' => HealthRecordsClinicalListing::fullName($record),
+                'age' => $age,
+                'zone' => HealthRecordsClinicalListing::zoneLabel($record),
+                'household_no' => $householdNo,
+                'member_id' => $memberId,
+                'last_assessed_iso' => $lastIso,
+                'last_assessed' => $lastIso !== '' ? (DisplayDate::format($lastIso) ?: $lastIso) : 'Never',
+                'create_url' => route('household-profiling.members.risk-assessment.create', [
+                    'householdNo' => $householdNo,
+                    'memberId' => $memberId,
+                ]),
+            ];
+        }
+
+        usort($rows, static function (array $a, array $b): int {
+            $byZone = strcasecmp($a['zone'], $b['zone']);
+
+            return $byZone !== 0 ? $byZone : strcasecmp($a['full_name'], $b['full_name']);
+        });
+
+        return $rows;
+    }
+
+    public static function pendingCount(?Carbon $now = null): int
+    {
+        return count(self::pendingResidents($now));
+    }
+
+    /**
+     * @return array<int, true>
+     */
+    private static function deceasedResidentIds(): array
+    {
+        $ids = [];
+
+        if (Schema::hasTable('resident_statuses') && Schema::hasColumn('resident_statuses', 'resident_id')) {
+            $statusIds = \App\Models\ResidentStatus::query()
+                ->where('status', \App\Models\ResidentStatus::STATUS_DECEASED)
+                ->whereNotNull('resident_id')
+                ->pluck('resident_id');
+            foreach ($statusIds as $id) {
+                $ids[(int) $id] = true;
+            }
+        }
+
+        if (Schema::hasTable('death_requests') && Schema::hasColumn('death_requests', 'resident_id')) {
+            try {
+                $deathIds = \App\Models\DeathRequest::query()->approved()->whereNotNull('resident_id')->pluck('resident_id');
+                foreach ($deathIds as $id) {
+                    $ids[(int) $id] = true;
+                }
+            } catch (\Throwable) {
+                // Death schema variant without the expected status column.
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
      * @param  list<array<string, mixed>>|null  $rows
      * @return array{
      *     this_year: int,
@@ -57,24 +214,28 @@ final class HealthRecordsRiskAssessment
         $now = now()->timezone((string) config('app.timezone'));
         $currentYear = $now->format('Y');
         $currentMonth = $now->format('m');
-        $thisYear = 0;
-        $thisMonth = 0;
+        // Distinct residents, not assessments: three assessments of one
+        // resident in the year still count as one.
+        $yearResidents = [];
+        $monthResidents = [];
 
         foreach ($rows as $row) {
             $year = (string) ($row['year'] ?? '');
             $month = (string) ($row['month'] ?? '');
+            $residentId = (int) ($row['_resident_id'] ?? 0);
+            $identity = $residentId > 0 ? 'r'.$residentId : 'm'.(string) ($row['member_id'] ?? $row['key'] ?? '');
 
             if ($year === $currentYear) {
-                $thisYear++;
+                $yearResidents[$identity] = true;
                 if ($month === $currentMonth) {
-                    $thisMonth++;
+                    $monthResidents[$identity] = true;
                 }
             }
         }
 
         return [
-            'this_year' => $thisYear,
-            'this_month' => $thisMonth,
+            'this_year' => count($yearResidents),
+            'this_month' => count($monthResidents),
             'this_year_label' => $currentYear,
             'this_month_label' => $now->format('F Y'),
         ];
@@ -217,6 +378,7 @@ final class HealthRecordsRiskAssessment
                 ['key' => 'rf_eye_injury', 'label' => 'Eye Injury/Foreign Body', 'width' => 60.0],
                 ['key' => 'rf_severe_injuries', 'label' => 'Severe Injuries', 'width' => 55.0],
                 ['key' => 'rf_weakness_numbness', 'label' => 'Weakness/Numbness (One Side)', 'width' => 65.0],
+                ['key' => 'rf_others', 'label' => 'Others', 'width' => 90.0],
                 ['key' => 'rf_none', 'label' => 'None of the Above', 'width' => 55.0],
             ],
         ],
@@ -236,6 +398,7 @@ final class HealthRecordsRiskAssessment
                 ['key' => 'pmh_thyroid', 'label' => 'Thyroid Disorder', 'width' => 55.0],
                 ['key' => 'pmh_kidney', 'label' => 'Kidney Disorder', 'width' => 55.0],
                 ['key' => 'pmh_allergies', 'label' => 'Allergies', 'width' => 50.0],
+                ['key' => 'pmh_others', 'label' => 'Others', 'width' => 90.0],
                 ['key' => 'pmh_none', 'label' => 'None of the Above', 'width' => 55.0],
             ],
         ],
@@ -254,6 +417,7 @@ final class HealthRecordsRiskAssessment
                 ['key' => 'fh_family_tb', 'label' => 'Family TB (5yr)', 'width' => 55.0],
                 ['key' => 'fh_mental_neuro_substance', 'label' => 'Mental/Neuro/Substance Disorder', 'width' => 65.0],
                 ['key' => 'fh_copd', 'label' => 'COPD', 'width' => 50.0],
+                ['key' => 'fh_others', 'label' => 'Others', 'width' => 90.0],
                 ['key' => 'fh_none', 'label' => 'None of the Above', 'width' => 55.0],
             ],
         ],
@@ -499,8 +663,8 @@ final class HealthRecordsRiskAssessment
         return self::checklistFields($detail['red_flags'] ?? [], 'rf_', [
             'chest_pain', 'difficulty_breathing', 'loss_of_consciousness', 'slurred_speech',
             'facial_asymmetry', 'disoriented', 'chest_retractions', 'seizure', 'self_harm',
-            'agitated', 'eye_injury', 'severe_injuries', 'weakness_numbness', 'none',
-        ]);
+            'agitated', 'eye_injury', 'severe_injuries', 'weakness_numbness', 'others', 'none',
+        ], $detail['red_flags_others'] ?? null);
     }
 
     /**
@@ -512,8 +676,8 @@ final class HealthRecordsRiskAssessment
         return self::checklistFields($detail['past_medical'] ?? [], 'pmh_', [
             'hypertension', 'heart_diseases', 'diabetes', 'cancer', 'copd', 'asthma',
             'mental_neuro_substance', 'vision_problems', 'previous_surgical', 'thyroid',
-            'kidney', 'allergies', 'none',
-        ]);
+            'kidney', 'allergies', 'others', 'none',
+        ], $detail['past_medical_others'] ?? null);
     }
 
     /**
@@ -525,15 +689,15 @@ final class HealthRecordsRiskAssessment
         return self::checklistFields($detail['family_history'] ?? [], 'fh_', [
             'hypertension', 'stroke', 'isch_heart_disease', 'diabetes_mellitus', 'asthma',
             'cancer', 'kidney_disease', 'premature_heart_vascular', 'family_tb',
-            'mental_neuro_substance', 'copd', 'none',
-        ]);
+            'mental_neuro_substance', 'copd', 'others', 'none',
+        ], $detail['family_history_others'] ?? null);
     }
 
     /**
      * @param  list<string>  $keys
      * @return array<string, string>
      */
-    private static function checklistFields(mixed $selected, string $prefix, array $keys): array
+    private static function checklistFields(mixed $selected, string $prefix, array $keys, mixed $othersText = null): array
     {
         $items = is_array($selected)
             ? array_map(static fn (mixed $v): string => trim((string) $v), $selected)
@@ -542,6 +706,14 @@ final class HealthRecordsRiskAssessment
         $fields = [];
         foreach ($keys as $key) {
             $fields[$prefix.$key] = in_array($key, $items, true) ? 'Yes' : '';
+        }
+
+        // Others is shown with its typed text, never as a bare "Others"/"Yes".
+        if (isset($fields[$prefix.'others'])) {
+            $text = trim((string) $othersText);
+            $fields[$prefix.'others'] = $fields[$prefix.'others'] === 'Yes'
+                ? ($text !== '' ? 'Others: '.$text : 'Yes')
+                : '';
         }
 
         return $fields;

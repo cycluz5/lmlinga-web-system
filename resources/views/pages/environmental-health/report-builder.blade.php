@@ -116,15 +116,19 @@
             <p class="lml-eh-report__count" data-eh-report-count aria-live="polite">0 households in preview</p>
             <div class="lml-eh-report__actions">
                 <a
-                    class="lml-eh-report__export-btn lml-eh-report__export-btn--pdf lml-focus-ring"
+                    class="lml-eh-report__export-btn lml-eh-report__export-btn--pdf lml-focus-ring{{ count($reportPreviewRows ?? []) === 0 ? ' is-disabled' : '' }}"
                     data-eh-export="pdf"
-                    href="{{ $exportBase }}?format=pdf"
+                    data-export-trigger
+                    data-signatory-export
+                    @if (count($reportPreviewRows ?? []) === 0) data-export-empty="1" aria-disabled="true" tabindex="-1" role="link" data-export-href="{{ $exportBase }}?format=pdf" @else href="{{ $exportBase }}?format=pdf" @endif
                 >
                     <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
                     <span>Export PDF</span>
                 </a>
             </div>
         </div>
+
+        <x-lml.signatory-fields />
 
         <div class="lml-eh-report__preview-letterhead">
             <div class="lml-eh-report__preview-brand">

@@ -65,10 +65,12 @@
                         type="button"
                         class="lml-hr-child-care__export-btn lml-focus-ring"
                         data-hr-dw-export
-                        aria-label="Export Deworming data"
+                        data-export-trigger
+                         @if ($totalRows === 0) data-export-empty="1" aria-disabled="true" disabled @endif
+                        aria-label="View Deworming data"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
-                        <span>Export Data</span>
+                        <span>View Data</span>
                     </button>
                 </div>
             </header>

@@ -38,7 +38,6 @@ class HouseholdProfilingDbViewRenderTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-900',
             'zone' => 'Zone 1',
-            'street' => 'Acceptance St.',
         ]);
         Resident::factory()->create([
             'household_id' => $household->id,
@@ -77,7 +76,6 @@ class HouseholdProfilingDbViewRenderTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-900',
             'zone' => 'Zone 1',
-            'street' => 'Test Street',
         ]);
         Resident::factory()->create([
             'household_id' => $household->id,
@@ -141,7 +139,6 @@ class HouseholdProfilingDbViewRenderTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-151',
             'zone' => 'Zone 9',
-            'street' => 'Db Only St.',
         ]);
         Resident::factory()->create([
             'household_id' => $household->id,

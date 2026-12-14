@@ -52,9 +52,11 @@
                     type="button"
                     class="lml-hh-profiling__export-btn lml-focus-ring"
                     data-hh-export
+                    data-export-trigger
+                     @if ($demoTotal === 0) data-export-empty="1" aria-disabled="true" disabled @endif
                 >
                     <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
-                    <span>Export Data</span>
+                    <span>View Data</span>
                 </button>
             </div>
         </div>

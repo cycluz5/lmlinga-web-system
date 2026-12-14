@@ -34,7 +34,6 @@ class ChildNutritionPersistencePhase2Test extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-910',
             'zone' => 'Zone 1',
-            'street' => 'Nutrition St.',
         ]);
 
         $resident = Resident::factory()->create(array_merge([

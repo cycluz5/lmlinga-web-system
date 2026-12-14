@@ -3,7 +3,7 @@
 
     Data: App\Support\HealthRecordsMaternal — persisted maternal care records
     only. Independent of Household Profiling member Maternal Care routes.
-    Filters are client-side. Export Data lands on the Report Builder's
+    Filters are client-side. View Data lands on the Report Builder's
     choices page (zone/year/month) before generating the PDF.
 --}}
 @extends('layouts.dashboard')
@@ -47,10 +47,12 @@
                         type="button"
                         class="lml-hr-mc__export-btn lml-focus-ring"
                         data-hr-mc-export
-                        aria-label="Export Maternal Care data"
+                        data-export-trigger
+                         @if (! $hasRecords) data-export-empty="1" aria-disabled="true" disabled @endif
+                        aria-label="View Maternal Care data"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
-                        <span>Export Data</span>
+                        <span>View Data</span>
                     </button>
                 </div>
             </div>

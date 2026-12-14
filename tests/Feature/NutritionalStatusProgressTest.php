@@ -123,6 +123,7 @@ class NutritionalStatusProgressTest extends TestCase
     private function raPayload(array $overrides = []): array
     {
         return array_merge([
+            'acknowledge_incomplete' => 1,
             'tobacco' => 'never',
             'alcohol' => 'light',
             'dietary' => 'yes',

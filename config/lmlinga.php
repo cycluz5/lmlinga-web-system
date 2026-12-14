@@ -103,4 +103,27 @@ return [
         'translation_timeout' => (int) env('DATASET_TRANSLATION_TIMEOUT', 180),
     ],
 
+    /*
+     | Signatories printed in the wet-signature block at the end of every PDF report.
+     | Leave name/designation empty to print a blank line to be completed by hand.
+     | "Prepared by" falls back to the exporting staff member when left empty.
+     */
+    'signatories' => [
+        'prepared_by' => [
+            'label' => 'Prepared by:',
+            'name' => env('LMLINGA_SIGNATORY_PREPARED_BY_NAME', ''),
+            'designation' => env('LMLINGA_SIGNATORY_PREPARED_BY_DESIGNATION', ''),
+        ],
+        'noted_by' => [
+            'label' => 'Noted by:',
+            'name' => env('LMLINGA_SIGNATORY_NOTED_BY_NAME', ''),
+            'designation' => env('LMLINGA_SIGNATORY_NOTED_BY_DESIGNATION', ''),
+        ],
+        'approved_by' => [
+            'label' => 'Approved by:',
+            'name' => env('LMLINGA_SIGNATORY_APPROVED_BY_NAME', ''),
+            'designation' => env('LMLINGA_SIGNATORY_APPROVED_BY_DESIGNATION', ''),
+        ],
+    ],
+
 ];

@@ -29,7 +29,6 @@ final class PersistCatalogHousehold
             $household = Household::factory()->create([
                 'household_no' => $householdNo,
                 'zone' => (string) ($demo['zone'] ?? 'Zone 1'),
-                'street' => (string) ($demo['street'] ?? 'Layuan St.'),
                 'date_registered' => '2026-01-21',
                 'latitude' => $demo['lat'] ?? null,
                 'longitude' => $demo['lng'] ?? null,

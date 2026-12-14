@@ -2,6 +2,7 @@
  * Environmental Health Dashboard filters + Report Builder (sectioned preview).
  */
 
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
 import { mergePendingLocalHouseholdsIntoEhList } from '../offline/offline-local-household.js';
 import { readPageActorId } from '../offline/offline-nav-guard.js';
 
@@ -128,6 +129,8 @@ function applyFilters(root) {
     if (results) {
         results.textContent = `Showing ${visible.length} of ${total} household amenities records`;
     }
+
+    syncExportEmpty(root, visible.length === 0);
 
     if (empty) {
         empty.hidden = visible.length > 0;
@@ -485,6 +488,7 @@ function renderZoneTablePreview(reportRoot, rows, sections, options) {
     reportRoot.querySelectorAll('[data-eh-export]').forEach((link) => {
         const format = link.getAttribute('data-eh-export') || 'pdf';
         if (zoneScopeIncomplete) {
+            setExportEmpty(link, false);
             link.setAttribute('href', '#');
             link.setAttribute('aria-disabled', 'true');
             link.classList.add('is-disabled');
@@ -495,8 +499,9 @@ function renderZoneTablePreview(reportRoot, rows, sections, options) {
         const next = new URLSearchParams(params);
         next.set('format', format);
         if (exportBase) {
-            link.setAttribute('href', `${exportBase}?${next.toString()}`);
+            setExportHref(link, `${exportBase}?${next.toString()}`);
         }
+        setExportEmpty(link, visibleRows.length === 0);
     });
 }
 

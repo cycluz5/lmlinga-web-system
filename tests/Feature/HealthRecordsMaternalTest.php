@@ -80,6 +80,27 @@ class HealthRecordsMaternalTest extends TestCase
         $this->assertStringNotContainsString('Open Maternal Care Non Residents listing', $html);
     }
 
+    public function test_non_resident_export_trigger_is_marked_empty_only_when_there_are_no_rows(): void
+    {
+        $this->actingAsStaff(StaffRole::BHW);
+
+        $filled = $this->get(route('health-records.maternal.non-residents.index'))->assertOk()->getContent();
+        $this->assertStringContainsString('data-hr-mc-export', $filled);
+        $this->assertStringNotContainsString('data-export-empty="1"', $filled);
+        $this->assertDoesNotMatchRegularExpression('/<button[^>]*data-hr-mc-export[^>]*\sdisabled[\s>]/s', $filled);
+
+        $empty = view('pages.health-records.maternal-non-residents', [
+            'active' => 'maternal',
+            'pageTitle' => 'Maternal Care | Non Residents',
+            'rows' => [],
+            'barangays' => [],
+            'years' => [],
+            'totalUnfiltered' => 0,
+        ])->render();
+        $this->assertMatchesRegularExpression('/<button[^>]*data-hr-mc-export[^>]*data-export-empty="1"[^>]*aria-disabled="true"/s', $empty);
+        $this->assertMatchesRegularExpression('/<button[^>]*data-hr-mc-export[^>]*\sdisabled[\s>]/s', $empty);
+    }
+
     public function test_non_resident_maternal_page_renders(): void
     {
         $this->actingAsStaff(StaffRole::BHW);
