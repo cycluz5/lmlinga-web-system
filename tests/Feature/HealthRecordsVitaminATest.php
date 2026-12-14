@@ -149,7 +149,7 @@ class HealthRecordsVitaminATest extends TestCase
         $this->assertStringContainsString('>All Zones</option>', $html);
         $this->assertStringContainsString('for="lml-hr-va-zone"', $html);
         $this->assertStringContainsString('data-hr-va-export', $html);
-        $this->assertMatchesRegularExpression('/>\s*Export Data\s*<\/span>/u', $html);
+        $this->assertMatchesRegularExpression('/>\s*View Data\s*<\/span>/u', $html);
 
         $this->assertStringNotContainsString('data-hr-cc-add', $html);
         $this->assertStringNotContainsString('data-hr-va-add', $html);

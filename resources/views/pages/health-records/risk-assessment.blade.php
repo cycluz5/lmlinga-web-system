@@ -50,10 +50,10 @@
                         data-hr-ra-export
                         data-export-trigger
                          @if (! $hasRecords) data-export-empty="1" aria-disabled="true" disabled @endif
-                        aria-label="Export Risk Assessment data"
+                        aria-label="View Risk Assessment data"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
-                        <span>Export Data</span>
+                        <span>View Data</span>
                     </button>
                 </div>
             </div>

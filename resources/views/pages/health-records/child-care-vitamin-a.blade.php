@@ -2,7 +2,7 @@
     Health Records — Child Care → Vitamin A monitoring summary (Figma-aligned).
 
     Data: App\Support\HealthRecordsVitaminA — nutrition_supplementation / child nutrition records.
-    Zone/year/month filters reload server-side aggregates. Export Data lands on the
+    Zone/year/month filters reload server-side aggregates. View Data lands on the
     Report Builder (child-care-vitamin-a-report-builder.blade.php) first.
 --}}
 @extends('layouts.dashboard')
@@ -68,10 +68,10 @@
                         data-hr-va-export
                         data-export-trigger
                          @if ($vaTargetEmpty) data-export-empty="1" aria-disabled="true" disabled @endif
-                        aria-label="Export Vitamin A data"
+                        aria-label="View Vitamin A data"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
-                        <span>Export Data</span>
+                        <span>View Data</span>
                     </button>
                 </div>
             </header>

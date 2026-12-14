@@ -7,7 +7,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 /**
- * The main "Export Data" button on each resident listing page is inert and gray
+ * The main "View Data" button on each resident listing page is inert and gray
  * when the listing has no records, and works as before when it has records.
  */
 class ListingExportEmptyStateTest extends TestCase

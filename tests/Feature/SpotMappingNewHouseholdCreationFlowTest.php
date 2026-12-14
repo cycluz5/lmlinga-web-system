@@ -49,7 +49,7 @@ class SpotMappingNewHouseholdCreationFlowTest extends TestCase
         $response->assertSee(route('household-profiling.create'), false);
         $response->assertSee('data-hh-add-information', false);
         $response->assertSee('plotted later from Pending Households', false);
-        $response->assertSee('Export Data', false);
+        $response->assertSee('View Data', false);
     }
 
     public function test_household_profiling_index_has_no_register_household_label(): void

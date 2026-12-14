@@ -67,10 +67,10 @@
                         data-hr-dw-export
                         data-export-trigger
                          @if ($totalRows === 0) data-export-empty="1" aria-disabled="true" disabled @endif
-                        aria-label="Export Deworming data"
+                        aria-label="View Deworming data"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
-                        <span>Export Data</span>
+                        <span>View Data</span>
                     </button>
                 </div>
             </header>

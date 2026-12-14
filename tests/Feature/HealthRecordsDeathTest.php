@@ -66,7 +66,7 @@ class HealthRecordsDeathTest extends TestCase
         $this->assertStringNotContainsString('Select a resident', $html);
         $this->assertStringNotContainsString('data-hr-death-record', $html);
         $this->assertStringNotContainsString('Record death', $html);
-        // Export Data now lands on the Report Builder's choices page first
+        // View Data now lands on the Report Builder's choices page first
         // (same pattern as Environmental Health and Household Profiling),
         // not a direct download link.
         $this->assertStringContainsString(route('health-records.death.report-builder'), $html);

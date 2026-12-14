@@ -197,7 +197,7 @@ class HouseholdProfilingSoftDeleteTest extends TestCase
         $this->assertStringNotContainsString('data-household-no="HH-151"', $html);
         $this->assertStringNotContainsString('UI demonstration', $html);
         $this->assertStringNotContainsString('Register Household', $html);
-        $this->assertStringContainsString('Export Data', $html);
+        $this->assertStringContainsString('View Data', $html);
     }
 
     public function test_delete_control_present_only_for_db_rows(): void
