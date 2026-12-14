@@ -60,7 +60,6 @@ class OfflineClientQueueContractTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => '151',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
         ]);
 
         $html = $this->get(route('household-profiling.edit', ['householdNo' => '151']))

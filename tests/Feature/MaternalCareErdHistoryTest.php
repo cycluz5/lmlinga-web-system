@@ -32,7 +32,6 @@ class MaternalCareErdHistoryTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $overrides['household_no'] ?? 'HH-980',
             'zone' => 'Zone 1',
-            'street' => 'ERD Maternal St.',
         ]);
 
         $resident = Resident::factory()->create([

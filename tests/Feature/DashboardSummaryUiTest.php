@@ -24,7 +24,6 @@ class DashboardSummaryUiTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-700',
             'zone' => 'Zone 1',
-            'street' => 'Rizal Street',
             'date_registered' => '2026-08-01',
         ]);
         Resident::factory()->create([

@@ -406,7 +406,6 @@ class HouseholdAmenitiesErdWriteTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $householdNo,
             'zone' => 'Zone 5',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
             'latitude' => 13.3811,
             'longitude' => 123.4306,

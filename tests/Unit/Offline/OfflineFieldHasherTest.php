@@ -17,9 +17,7 @@ class OfflineFieldHasherTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => '121',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
-            'address' => '123 Layuan',
             'latitude' => '7.12345678',
             'longitude' => '125.12345678',
             'accomplished_by' => 'Maria BHW',
@@ -37,7 +35,6 @@ class OfflineFieldHasherTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => '122',
             'zone' => 'Zone 1',
-            'street' => 'Dalipay St.',
             'date_registered' => '2026-01-15',
         ]);
 
@@ -60,12 +57,11 @@ class OfflineFieldHasherTest extends TestCase
     {
         $household = Household::factory()->create([
             'zone' => 'Zone 1',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
         ]);
 
         $before = OfflineFieldHasher::household($household);
-        $household->forceFill(['street' => 'Cateel Bay St.'])->save();
+        $household->forceFill(['zone' => 'Zone 4'])->save();
 
         $this->assertNotSame($before, OfflineFieldHasher::household($household->fresh()));
     }
@@ -112,9 +108,7 @@ class OfflineFieldHasherTest extends TestCase
     {
         $household = Household::factory()->create([
             'zone' => 'Zone 1',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
-            'address' => 'Old address',
             'latitude' => '7.10000000',
             'longitude' => '125.10000000',
             'accomplished_by' => 'Maria BHW',

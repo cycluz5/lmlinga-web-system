@@ -44,7 +44,6 @@ class RiskAssessmentPersistenceTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $overrides['household_no'] ?? 'HH-930',
             'zone' => 'Zone 1',
-            'street' => 'Risk St.',
         ]);
 
         $resident = Resident::factory()->create([

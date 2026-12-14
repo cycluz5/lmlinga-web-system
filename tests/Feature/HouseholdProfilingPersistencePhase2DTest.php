@@ -38,8 +38,6 @@ class HouseholdProfilingPersistencePhase2DTest extends TestCase
         return Household::factory()->create([
             'household_no' => $householdNo,
             'zone' => 'Zone 3',
-            'street' => 'DB Death St.',
-            'address' => '123 DB Death St., Brgy. La Medalla',
         ]);
     }
 

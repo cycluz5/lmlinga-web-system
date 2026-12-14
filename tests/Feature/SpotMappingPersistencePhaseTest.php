@@ -37,9 +37,7 @@ class SpotMappingPersistencePhaseTest extends TestCase
         return array_merge([
             'household_no' => 'HH-701',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
-            'address' => null,
             'latitude' => null,
             'longitude' => null,
             'accomplished_by' => null,

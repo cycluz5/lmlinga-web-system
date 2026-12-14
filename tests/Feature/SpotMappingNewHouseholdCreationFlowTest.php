@@ -34,9 +34,7 @@ class SpotMappingNewHouseholdCreationFlowTest extends TestCase
         return array_merge([
             'household_no' => '121',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
-            'address' => '123 Layuan St., Brgy. La Medalla',
             'accomplished_by' => 'Maria BHW',
         ], $overrides);
     }
@@ -64,7 +62,6 @@ class SpotMappingNewHouseholdCreationFlowTest extends TestCase
         Household::factory()->create([
             'household_no' => 'HH-640',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
             'latitude' => null,
             'longitude' => null,
@@ -101,7 +98,6 @@ class SpotMappingNewHouseholdCreationFlowTest extends TestCase
         Household::factory()->create([
             'household_no' => 'HH-641',
             'zone' => 'Zone 1',
-            'street' => 'Dalipay St.',
             'date_registered' => '2026-01-15',
             'latitude' => 13.38110000,
             'longitude' => 123.43060000,
@@ -201,7 +197,6 @@ class SpotMappingNewHouseholdCreationFlowTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-640',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
             'latitude' => null,
             'longitude' => null,
@@ -227,7 +222,6 @@ class SpotMappingNewHouseholdCreationFlowTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-641',
             'zone' => 'Zone 1',
-            'street' => 'Dalipay St.',
             'date_registered' => '2026-01-15',
             'latitude' => null,
             'longitude' => null,
@@ -283,14 +277,12 @@ class SpotMappingNewHouseholdCreationFlowTest extends TestCase
     {
         $this->post(route('household-profiling.store'), $this->validHouseholdPayload([
             'from' => 'spot-mapping',
-            'street' => 'Canonical Persist St.',
         ]))->assertRedirect();
 
-        $household = Household::query()->where('street', 'Canonical Persist St.')->firstOrFail();
+        $household = Household::query()->where('household_no', '121')->firstOrFail();
         $this->assertDatabaseHas('households', [
             'id' => $household->id,
             'household_no' => $household->household_no,
-            'street' => 'Canonical Persist St.',
         ]);
         $this->assertFalse(session()->has('demo_households'));
         $this->assertFalse(session()->has('lml.demo_household'));

@@ -35,9 +35,7 @@ class HouseholdProfilingCreateEnvironmentalHealthRedirectTest extends TestCase
         return array_merge([
             'household_no' => '088',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
-            'address' => '88 Layuan St., Brgy. La Medalla',
             'accomplished_by' => 'Maria BHW',
             'latitude' => '',
             'longitude' => '',
@@ -173,7 +171,6 @@ class HouseholdProfilingCreateEnvironmentalHealthRedirectTest extends TestCase
         Household::factory()->create([
             'household_no' => 'HH-801',
             'zone' => 'Zone 1',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
             'latitude' => 0,
             'longitude' => 0,
@@ -213,7 +210,6 @@ class HouseholdProfilingCreateEnvironmentalHealthRedirectTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => '055',
             'zone' => 'Zone 2',
-            'street' => 'Plot New St.',
             'date_registered' => '2026-01-15',
             'latitude' => 13.3811,
             'longitude' => 123.4306,
@@ -275,7 +271,6 @@ class HouseholdProfilingCreateEnvironmentalHealthRedirectTest extends TestCase
         Household::factory()->create([
             'household_no' => 'HH-900',
             'zone' => 'Zone 1',
-            'street' => 'Mismatch St.',
             'latitude' => 0,
             'longitude' => 0,
         ]);

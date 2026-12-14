@@ -32,7 +32,6 @@ class OfflineSyncErdAmenitiesUpdateTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-155',
             'zone' => 'Zone 1',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
         ]);
 

@@ -40,7 +40,6 @@ class HouseholdProfilingSoftDeleteTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $householdNo,
             'zone' => 'Zone 2',
-            'street' => 'Soft Delete St.',
             'latitude' => '13.38110000',
             'longitude' => '123.43060000',
         ]);
@@ -267,13 +266,11 @@ class HouseholdProfilingSoftDeleteTest extends TestCase
             'from' => 'spot-mapping',
             'household_no' => '121',
             'zone' => 'Zone 1',
-            'street' => 'Still Works St.',
             'date_registered' => '2026-08-27',
             'accomplished_by' => 'R02-A Tester',
         ])->assertRedirect();
 
         $this->assertDatabaseHas('households', [
-            'street' => 'Still Works St.',
         ]);
     }
 }

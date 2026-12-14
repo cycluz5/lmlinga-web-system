@@ -21,9 +21,7 @@ class HouseholdProfilingLegacyShellWriteCompatibilityTest extends TestCase
         $household = app(HouseholdService::class)->create([
             'household_no' => '121',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
-            'address' => '123 Layuan St.',
             'latitude' => '7.12345678',
             'longitude' => '125.12345678',
             'accomplished_by' => 'Maria BHW',
@@ -32,8 +30,6 @@ class HouseholdProfilingLegacyShellWriteCompatibilityTest extends TestCase
         $this->assertDatabaseHas('households', [
             'id' => $household->id,
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
-            'address' => '123 Layuan St.',
             'accomplished_by' => 'Maria BHW',
         ]);
         $this->assertSame('2026-01-15', $household->date_registered?->format('Y-m-d'));

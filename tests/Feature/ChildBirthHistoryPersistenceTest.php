@@ -36,7 +36,6 @@ class ChildBirthHistoryPersistenceTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-820',
             'zone' => 'Zone 1',
-            'street' => 'Test St.',
         ]);
 
         $resident = Resident::factory()->create([

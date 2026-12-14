@@ -291,7 +291,6 @@ class DashboardStatisticsPersistenceTest extends TestCase
         $oldest = Household::factory()->create([
             'household_no' => 'HH-901',
             'zone' => 'Zone A',
-            'street' => 'Alpha St.',
             'date_registered' => '2026-01-01',
         ]);
         Resident::factory()->create([
@@ -308,11 +307,10 @@ class DashboardStatisticsPersistenceTest extends TestCase
             ['HH-903', '2026-03-01', 'Zone C', 'Gamma St.', 'Three'],
             ['HH-904', '2026-04-01', 'Zone D', 'Delta St.', 'Four'],
             ['HH-905', '2026-05-01', 'Zone E', 'Epsilon St.', 'Five'],
-        ] as [$no, $date, $zone, $street, $first]) {
+        ] as [$no, $date, $zone, $_street, $first]) {
             $hh = Household::factory()->create([
                 'household_no' => $no,
                 'zone' => $zone,
-                'street' => $street,
                 'date_registered' => $date,
             ]);
             Resident::factory()->create([
@@ -333,13 +331,11 @@ class DashboardStatisticsPersistenceTest extends TestCase
         $sameDayA = Household::factory()->create([
             'household_no' => 'HH-910',
             'zone' => 'Zone F',
-            'street' => 'Zeta St.',
             'date_registered' => '2026-06-01',
         ]);
         $sameDayB = Household::factory()->create([
             'household_no' => 'HH-911',
             'zone' => 'Zone G',
-            'street' => 'Eta St.',
             'date_registered' => '2026-06-01',
         ]);
         Resident::factory()->create([
@@ -365,7 +361,8 @@ class DashboardStatisticsPersistenceTest extends TestCase
         $this->assertSame('Tie Breaker', $rows[0]['hhHead']);
         $this->assertSame(DashboardStatistics::UNAVAILABLE, $rows[1]['hhHead']);
         $this->assertSame('Zone E', $rows[2]['zone']);
-        $this->assertSame('Epsilon St.', $rows[2]['street']);
+        // households no longer carry a street column; the snapshot reports it as unavailable.
+        $this->assertSame(DashboardStatistics::UNAVAILABLE, $rows[2]['street']);
         $this->assertSame(2, $rows[2]['members']);
         $this->assertSame('Five Head', $rows[2]['hhHead']);
     }

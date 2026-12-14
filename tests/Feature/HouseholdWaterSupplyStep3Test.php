@@ -26,7 +26,6 @@ class HouseholdWaterSupplyStep3Test extends TestCase
         Household::factory()->create([
             'household_no' => $householdNo,
             'zone' => 'Zone 1',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
             'latitude' => null,
             'longitude' => null,

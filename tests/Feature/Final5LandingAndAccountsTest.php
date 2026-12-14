@@ -214,7 +214,6 @@ class Final5LandingAndAccountsTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-001',
             'zone' => 'Zone 3',
-            'street' => 'Must Not Appear St.',
             'date_registered' => '2026-03-15',
             'accomplished_by' => 'Must Not Appear Staff',
         ]);

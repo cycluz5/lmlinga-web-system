@@ -35,9 +35,7 @@ class HouseholdProfilingCoordinatePreservationTest extends TestCase
         return array_merge([
             'household_no' => '121',
             'zone' => 'Zone 2',
-            'street' => 'Coordinate St.',
             'date_registered' => '2026-01-15',
-            'address' => '123 Coordinate St.',
             'accomplished_by' => 'Coord BHW',
         ], $overrides);
     }
@@ -47,9 +45,7 @@ class HouseholdProfilingCoordinatePreservationTest extends TestCase
         return Household::factory()->create([
             'household_no' => $householdNo,
             'zone' => 'Zone 1',
-            'street' => 'Old St.',
             'date_registered' => '2026-01-01',
-            'address' => 'Before Edit',
             'latitude' => '13.38220000',
             'longitude' => '123.43120000',
             'accomplished_by' => 'Before',
@@ -64,17 +60,13 @@ class HouseholdProfilingCoordinatePreservationTest extends TestCase
             route('household-profiling.update', ['householdNo' => 'HH-851']),
             $this->shellPayload([
                 'zone' => 'Zone 5',
-                'street' => 'Updated St.',
                 'accomplished_by' => 'After',
-                'address' => 'After Edit',
             ])
         )->assertRedirect(route('household-profiling.view', ['householdNo' => 'HH-851']));
 
         $household->refresh();
         $this->assertSame('Zone 5', $household->zone);
-        $this->assertSame('Updated St.', $household->street);
         $this->assertSame('After', $household->accomplished_by);
-        $this->assertSame('After Edit', $household->address);
         $this->assertSame('13.38220000', (string) $household->latitude);
         $this->assertSame('123.43120000', (string) $household->longitude);
     }
@@ -85,12 +77,10 @@ class HouseholdProfilingCoordinatePreservationTest extends TestCase
 
         app(HouseholdService::class)->update($household, $this->shellPayload([
             'zone' => 'Zone 3',
-            'street' => 'Service St.',
         ]));
 
         $household->refresh();
         $this->assertSame('Zone 3', $household->zone);
-        $this->assertSame('Service St.', $household->street);
         $this->assertSame('13.38220000', (string) $household->latitude);
         $this->assertSame('123.43120000', (string) $household->longitude);
     }
@@ -226,11 +216,9 @@ class HouseholdProfilingCoordinatePreservationTest extends TestCase
 
     public function test_create_without_coordinates_persists_unplotted_sentinel_pair(): void
     {
-        $this->post(route('household-profiling.store'), $this->shellPayload([
-            'street' => 'Create Pending St.',
-        ]))->assertRedirect();
+        $this->post(route('household-profiling.store'), $this->shellPayload())->assertRedirect();
 
-        $household = Household::query()->where('street', 'Create Pending St.')->firstOrFail();
+        $household = Household::query()->where('household_no', '121')->firstOrFail();
         $this->assertEquals(0.0, (float) $household->latitude);
         $this->assertEquals(0.0, (float) $household->longitude);
     }
@@ -238,12 +226,11 @@ class HouseholdProfilingCoordinatePreservationTest extends TestCase
     public function test_create_with_valid_coordinate_pair_persists_both(): void
     {
         $this->post(route('household-profiling.store'), $this->shellPayload([
-            'street' => 'Create Plotted St.',
             'latitude' => '13.38110000',
             'longitude' => '123.43060000',
         ]))->assertRedirect();
 
-        $household = Household::query()->where('street', 'Create Plotted St.')->firstOrFail();
+        $household = Household::query()->where('household_no', '121')->firstOrFail();
         $this->assertSame('13.38110000', (string) $household->latitude);
         $this->assertSame('123.43060000', (string) $household->longitude);
     }
@@ -268,13 +255,11 @@ class HouseholdProfilingCoordinatePreservationTest extends TestCase
     public function test_r01c_pending_create_then_spot_mapping_plot_still_works(): void
     {
         $response = $this->post(route('household-profiling.store'), array_merge(
-            $this->shellPayload([
-                'street' => 'R01C Pending St.',
-            ]),
+            $this->shellPayload(),
             ['from' => 'spot-mapping']
         ));
 
-        $household = Household::query()->where('street', 'R01C Pending St.')->firstOrFail();
+        $household = Household::query()->where('household_no', '121')->firstOrFail();
         $this->assertEquals(0.0, (float) $household->latitude);
         $this->assertEquals(0.0, (float) $household->longitude);
 

@@ -27,7 +27,6 @@ class ChildImmunizationPersistenceFoundationTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-830',
             'zone' => 'Zone 1',
-            'street' => 'Imm St.',
         ]);
 
         $resident = Resident::factory()->create(array_merge([
@@ -222,7 +221,7 @@ class ChildImmunizationPersistenceFoundationTest extends TestCase
         ]);
 
         // Unrelated household update must not reassign immunization ownership.
-        $householdA->update(['street' => 'Changed Street']);
+        $householdA->update(['zone' => 'Zone 9']);
         $residentA->update(['member_no' => 'MB-899']);
 
         $record->refresh();

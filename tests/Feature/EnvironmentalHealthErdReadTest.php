@@ -59,7 +59,6 @@ class EnvironmentalHealthErdReadTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-801',
             'zone' => 'Zone 2',
-            'street' => 'ERD EH St.',
         ]);
 
         DB::table('environmental_sanitation')->insert([
@@ -94,7 +93,6 @@ class EnvironmentalHealthErdReadTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-802',
             'zone' => 'Zone 3',
-            'street' => 'Mapped St.',
         ]);
 
         DB::table('environmental_sanitation')->insert([
@@ -128,7 +126,6 @@ class EnvironmentalHealthErdReadTest extends TestCase
         Household::factory()->create([
             'household_no' => 'HH-803',
             'zone' => 'Zone 1',
-            'street' => 'Empty EH St.',
         ]);
 
         $row = collect(EnvironmentalHealthDashboard::rows())->firstWhere('household_no', 'HH-803');
@@ -144,7 +141,6 @@ class EnvironmentalHealthErdReadTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-804',
             'zone' => 'Zone 1',
-            'street' => 'Legacy EH St.',
         ]);
 
         $profile = \App\Models\HouseholdEnvironmentalProfile::query()->create([
@@ -181,7 +177,6 @@ class EnvironmentalHealthErdReadTest extends TestCase
         $householdId = DB::table('households')->insertGetId([
             'household_no' => 'HH-805',
             'purok' => 'Zone 4',
-            'street' => 'Purok Only St.',
             'date_registered' => '2026-01-01',
             'created_at' => now(),
             'updated_at' => now(),

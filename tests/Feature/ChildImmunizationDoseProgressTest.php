@@ -37,7 +37,6 @@ class ChildImmunizationDoseProgressTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $householdNo,
             'zone' => 'Zone 1',
-            'street' => 'Imm St.',
         ]);
 
         $resident = Resident::factory()->create(array_merge([

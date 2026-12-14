@@ -62,7 +62,6 @@ class HouseholdProfilingPersistencePhase2CTest extends TestCase
         return Household::factory()->create([
             'household_no' => $householdNo,
             'zone' => 'Zone 3',
-            'street' => 'DB-only Street',
         ]);
     }
 
@@ -308,9 +307,7 @@ class HouseholdProfilingPersistencePhase2CTest extends TestCase
                     [
                         'household_no' => '992',
                         'zone' => 'Zone 1',
-                        'street' => 'Rollback St.',
                         'date_registered' => '2026-08-20',
-                        'address' => null,
                         'latitude' => null,
                         'longitude' => null,
                         'accomplished_by' => null,
@@ -326,7 +323,7 @@ class HouseholdProfilingPersistencePhase2CTest extends TestCase
                 );
 
                 // Force a second head in the same new household to fail.
-                $createdHousehold = Household::query()->where('street', 'Rollback St.')->firstOrFail();
+                $createdHousehold = Household::query()->where('household_no', '992')->firstOrFail();
                 $residentService->create($createdHousehold, $this->validMemberPayload([
                     'relation' => 'Head',
                     'first_name' => 'Second',

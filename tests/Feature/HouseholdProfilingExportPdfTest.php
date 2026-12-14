@@ -19,7 +19,6 @@ class HouseholdProfilingExportPdfTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-901',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
         ]);
         Resident::factory()->create([
@@ -49,7 +48,6 @@ class HouseholdProfilingExportPdfTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-950',
             'zone' => 'Zone 4',
-            'street' => 'Order St.',
             'date_registered' => '2026-01-15',
         ]);
         Resident::factory()->create([
@@ -112,13 +110,11 @@ class HouseholdProfilingExportPdfTest extends TestCase
         Household::factory()->create([
             'household_no' => 'HH-902',
             'zone' => 'Zone 1',
-            'street' => 'Dalipay St.',
             'date_registered' => '2026-01-15',
         ]);
         Household::factory()->create([
             'household_no' => 'HH-903',
             'zone' => 'Zone 3',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
         ]);
 

@@ -47,7 +47,6 @@ class MaternalCarePregnancyHistoryGateTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $overrides['household_no'] ?? 'HH-1501',
             'zone' => 'Zone 1',
-            'street' => 'History Gate St.',
         ]);
 
         $resident = Resident::factory()->create([

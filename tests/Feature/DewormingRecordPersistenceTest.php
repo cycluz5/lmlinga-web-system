@@ -42,7 +42,6 @@ class DewormingRecordPersistenceTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-920',
             'zone' => 'Zone 1',
-            'street' => 'Test St.',
         ]);
 
         $resident = Resident::factory()->create([

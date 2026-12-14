@@ -34,7 +34,6 @@ class HouseholdProfilingErdClientSafetyTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-901',
             'zone' => 'Zone 1',
-            'street' => 'Safety St.',
         ]);
 
         $resident = Resident::factory()->create([

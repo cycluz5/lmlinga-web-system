@@ -52,7 +52,6 @@ class MaternalCarePostnatalVitaminATest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $overrides['household_no'] ?? 'HH-1401',
             'zone' => 'Zone 1',
-            'street' => 'Vitamin A St.',
         ]);
 
         $resident = Resident::factory()->create([

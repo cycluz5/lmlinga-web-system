@@ -34,7 +34,6 @@ class SpotMappingCoordinateProtectionTest extends TestCase
         return array_merge([
             'household_no' => 'HH-901',
             'zone' => 'Zone 2',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
             'latitude' => null,
             'longitude' => null,

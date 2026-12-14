@@ -70,7 +70,6 @@ class HouseholdProfilingPersistencePhase4Test extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-900',
             'zone' => 'Zone 1',
-            'street' => 'Layuan St.',
         ]);
         Resident::factory()->create([
             'household_id' => $household->id,
@@ -126,7 +125,6 @@ class HouseholdProfilingPersistencePhase4Test extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-151',
             'zone' => 'Zone 5',
-            'street' => 'Cateel Bay St.',
         ]);
         Resident::factory()->create([
             'household_id' => $household->id,
@@ -237,7 +235,6 @@ class HouseholdProfilingPersistencePhase4Test extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-912',
             'zone' => 'Zone 2',
-            'street' => 'Dalipay St.',
         ]);
         Resident::factory()->create([
             'household_id' => $household->id,

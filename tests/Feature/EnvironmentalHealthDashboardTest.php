@@ -33,7 +33,6 @@ class EnvironmentalHealthDashboardTest extends TestCase
     {
         $this->seedCompletedHousehold('HH-701', [
             'zone' => 'Zone 1',
-            'street' => 'Alpha St.',
             'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_I,
             'toilet_type' => 'pour_flush_with_septic_tank',
         ]);
@@ -204,7 +203,6 @@ class EnvironmentalHealthDashboardTest extends TestCase
 
         $household = $this->seedCompletedHousehold('HH-151', [
             'zone' => 'Zone 9',
-            'street' => 'Real St.',
             'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_OTHERS,
             'toilet_type' => 'without_toilet',
             'head_first' => 'Real',
@@ -236,7 +234,6 @@ class EnvironmentalHealthDashboardTest extends TestCase
 
         $this->seedCompletedHousehold('HH-152', [
             'zone' => 'Zone DB',
-            'street' => 'Canonical Ave.',
             'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_I,
             'toilet_type' => 'without_toilet',
             'head_first' => 'Canonical',
@@ -260,7 +257,8 @@ class EnvironmentalHealthDashboardTest extends TestCase
         // Environmental Health displays household heads as "Last, First Middle".
         $this->assertSame('Person, Canonical', $row['house_head']);
         $this->assertSame('Zone DB', $row['zone']);
-        $this->assertSame('Canonical Ave.', $row['street']);
+        // Households no longer store a street; the dashboard row reports it as empty.
+        $this->assertSame('', $row['street']);
         $this->assertSame(DemoHouseholdWaterSupply::WATER_LEVEL_I, $row['water_supply_status']);
         $this->assertSame('without_toilet', $row['toilet_presence']);
         $this->assertSame(EnvironmentalHealthDashboard::RECORD_STATUS_COMPLETED, $row['record_status']);
@@ -402,13 +400,11 @@ class EnvironmentalHealthDashboardTest extends TestCase
     {
         $this->seedCompletedHousehold('HH-891', [
             'zone' => 'Zone A',
-            'street' => 'Filter St.',
             'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_I,
             'toilet_type' => 'pour_flush_with_septic_tank',
         ]);
         $this->seedCompletedHousehold('HH-892', [
             'zone' => 'Zone B',
-            'street' => 'Other St.',
             'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_III,
             'toilet_type' => 'without_toilet',
         ]);
@@ -436,8 +432,8 @@ class EnvironmentalHealthDashboardTest extends TestCase
             'validation' => 'all',
             'record_status' => 'all',
         ]);
-        $this->assertCount(1, $byStreet);
-        $this->assertSame('HH-892', $byStreet[0]['household_no']);
+        // Households no longer store a street, so a street filter can never match a row.
+        $this->assertCount(0, $byStreet);
 
         $byNo = EnvironmentalHealthDashboard::rows([
             'household_no' => '891',
@@ -494,7 +490,6 @@ class EnvironmentalHealthDashboardTest extends TestCase
     {
         $this->seedCompletedHousehold('HH-900', [
             'zone' => 'Zone 1',
-            'street' => 'Action St.',
             'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_II,
             'toilet_type' => 'pour_flush_with_septic_tank',
         ]);
@@ -520,7 +515,6 @@ class EnvironmentalHealthDashboardTest extends TestCase
     {
         $this->seedCompletedHousehold('HH-910', [
             'zone' => 'Zone X',
-            'street' => 'Export St.',
             'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_III,
             'toilet_type' => 'pour_flush_connected_to_septic_or_sewer',
             'head_first' => 'Export',
@@ -602,7 +596,6 @@ class EnvironmentalHealthDashboardTest extends TestCase
         for ($i = 1; $i <= 8; $i++) {
             $this->seedCompletedHousehold('HH-96'.$i, [
                 'zone' => 'Zone Continuity',
-                'street' => 'Continuity St.',
                 'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_III,
                 'toilet_type' => 'pour_flush_connected_to_septic_or_sewer',
                 'head_first' => 'Continuity',
@@ -683,7 +676,6 @@ class EnvironmentalHealthDashboardTest extends TestCase
     {
         $this->seedCompletedHousehold('HH-940', [
             'zone' => 'Zone Sign',
-            'street' => 'Sign St.',
             'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_III,
             'toilet_type' => 'pour_flush_connected_to_septic_or_sewer',
             'head_first' => 'Sign',
@@ -708,7 +700,6 @@ class EnvironmentalHealthDashboardTest extends TestCase
         for ($i = 1; $i <= 8; $i++) {
             $this->seedCompletedHousehold('HH-97'.$i, [
                 'zone' => 'Zone Pages',
-                'street' => 'Pages St.',
                 'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_III,
                 'toilet_type' => 'pour_flush_connected_to_septic_or_sewer',
                 'head_first' => 'Pages',
@@ -743,7 +734,6 @@ class EnvironmentalHealthDashboardTest extends TestCase
     {
         $this->seedCompletedHousehold('HH-917', [
             'zone' => 'Zone R',
-            'street' => 'Report St.',
             'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_I,
             'toilet_type' => 'pour_flush_with_septic_tank',
         ]);
@@ -772,7 +762,6 @@ class EnvironmentalHealthDashboardTest extends TestCase
     {
         $this->seedCompletedHousehold('HH-913', [
             'zone' => 'Zone H',
-            'street' => 'Header St.',
             'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_I,
             'toilet_type' => 'pour_flush_with_septic_tank',
             'head_first' => 'Header',
@@ -812,7 +801,6 @@ class EnvironmentalHealthDashboardTest extends TestCase
     {
         $this->seedCompletedHousehold('HH-920', [
             'zone' => 'Zone 1',
-            'street' => 'Amenities St.',
             'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_I,
             'toilet_type' => 'pour_flush_with_septic_tank',
         ]);

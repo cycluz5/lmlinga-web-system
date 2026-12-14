@@ -54,7 +54,6 @@ class MaternalCareEmptyChildRowSuppressionTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $overrides['household_no'] ?? 'HH-2401',
             'zone' => 'Zone 1',
-            'street' => 'FR-24 St.',
         ]);
 
         $resident = Resident::factory()->create([

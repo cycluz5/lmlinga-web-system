@@ -52,7 +52,6 @@ class HouseholdProfilingFamilyPlanningErdPersistenceTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $overrides['household_no'] ?? 'HH-920',
             'zone' => 'Zone 1',
-            'street' => 'FP ERD St.',
         ]);
 
         $resident = Resident::factory()->create([

@@ -67,7 +67,6 @@ class EnvironmentalHealthStep2ErdWriteTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => $householdNo,
             'zone' => 'Zone 5',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
             'latitude' => 13.3811,
             'longitude' => 123.4306,
@@ -295,7 +294,6 @@ class EnvironmentalHealthStep2ErdWriteTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-007',
             'zone' => 'Zone 2',
-            'street' => 'Dalipay St.',
             'date_registered' => '2026-01-16',
             'latitude' => null,
             'longitude' => null,
@@ -363,7 +361,6 @@ class EnvironmentalHealthStep2ErdWriteTest extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-802',
             'zone' => 'Zone 1',
-            'street' => 'Layuan St.',
             'date_registered' => '2026-01-15',
             'latitude' => null,
             'longitude' => null,

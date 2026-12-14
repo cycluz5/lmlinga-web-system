@@ -38,7 +38,6 @@ class ChildImmunizationPersistencePhase2Test extends TestCase
         $household = Household::factory()->create([
             'household_no' => 'HH-850',
             'zone' => 'Zone 1',
-            'street' => 'Imm St.',
         ]);
 
         $resident = Resident::factory()->create(array_merge([
@@ -351,7 +350,7 @@ class ChildImmunizationPersistencePhase2Test extends TestCase
             'vaccines' => ['bcg' => [0 => '2025-01-01']],
         ]);
 
-        $household->update(['street' => 'Changed Street']);
+        $household->update(['zone' => 'Zone 9']);
         $resident->update(['member_no' => 'MB-899']);
 
         $record = ChildImmunization::query()->where('resident_id', $resident->id)->first();
