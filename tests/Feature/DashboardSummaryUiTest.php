@@ -100,7 +100,7 @@ class DashboardSummaryUiTest extends TestCase
         $this->assertSame(0, substr_count($html, 'data-dash-indicator="complementary-food"'));
         $this->assertSame(0, substr_count($html, 'data-dash-indicator="lactating"'));
         $this->assertSame(1, substr_count($html, 'data-dash-indicator="hh-sanitary-toilet"'));
-        $this->assertSame(4, substr_count($html, 'lml-dash-count__icon'));
+        $this->assertSame(5, substr_count($html, 'lml-dash-count__icon'));
         $this->assertSame(0, substr_count($html, 'bi-badge-wc'));
         $this->assertSame(10, substr_count($html, 'lml-dash-indicator__pictogram'));
         $this->assertStringContainsString('lml-sidebar__link--active', $html);

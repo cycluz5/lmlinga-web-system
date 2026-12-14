@@ -33,14 +33,14 @@ class DashboardUiDataTest extends TestCase
         $primary = DashboardUiData::primaryCards();
 
         $this->assertSame(
-            ['Total Household', 'Total Residents', 'NHTS', 'Non NHTS'],
+            ['Total Household', 'Total Residents', 'NHTS', 'Non NHTS', 'Pending Risk Assessment'],
             array_column($primary, 'label')
         );
         $this->assertSame(
-            ['households', 'residents', 'nhts', 'non-nhts'],
+            ['households', 'residents', 'nhts', 'non-nhts', 'pending-risk-assessment'],
             array_column($primary, 'key')
         );
-        $this->assertCount(4, $primary);
+        $this->assertCount(5, $primary);
         $this->assertSame(array_unique(array_column($primary, 'key')), array_column($primary, 'key'));
         $this->assertSame(0, $primary[3]['value']);
     }
