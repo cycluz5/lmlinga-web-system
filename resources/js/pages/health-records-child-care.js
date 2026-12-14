@@ -2,7 +2,7 @@
  * Health Records → Child Care summary — client-side filters.
  */
 
-import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert';
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
 
 function showToast(root, message) {
     const toast = root.querySelector('[data-hr-cc-toast]');

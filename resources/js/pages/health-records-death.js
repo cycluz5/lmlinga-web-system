@@ -4,7 +4,7 @@
  * Resident search runs on the dedicated Select a resident page.
  */
 
-import { setExportEmpty, setExportHref } from './export-empty-alert';
+import { setExportEmpty, setExportHref } from './export-empty-alert.js';
 
 function initListingFilters(root) {
     const form = root.querySelector('[data-hr-death-filter-form]');

@@ -2,7 +2,7 @@
  * Health Records → Family Planning → Non-Resident clients.
  */
 
-import { syncExportEmpty } from './export-empty-alert';
+import { syncExportEmpty } from './export-empty-alert.js';
 
 function showNrToast(root, message) {
     const toast = root.querySelector('[data-hr-fp-nr-toast]');

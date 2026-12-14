@@ -3,7 +3,7 @@
  * Client filters hide recorded rows; empty copy distinguishes no records vs no matches.
  */
 
-import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert';
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
 
 function showDewormingToast(root, message) {
     const toast = root.querySelector('[data-hr-dw-toast], [data-hr-dw-record-toast]');

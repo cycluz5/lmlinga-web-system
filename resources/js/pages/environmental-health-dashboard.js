@@ -2,7 +2,7 @@
  * Environmental Health Dashboard filters + Report Builder (sectioned preview).
  */
 
-import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert';
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
 import { mergePendingLocalHouseholdsIntoEhList } from '../offline/offline-local-household.js';
 import { readPageActorId } from '../offline/offline-nav-guard.js';
 

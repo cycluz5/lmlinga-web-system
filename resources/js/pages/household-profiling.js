@@ -6,7 +6,7 @@
  * DB Delete opens the confirm dialog and submits a Laravel DELETE form (R02-A).
  */
 
-import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert';
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
 
 import {
     HH_NAV_KINDS,

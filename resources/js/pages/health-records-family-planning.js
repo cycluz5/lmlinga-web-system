@@ -3,7 +3,7 @@
  * Filters operate on displayed rows only.
  */
 
-import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert';
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
 
 function showFamilyPlanningToast(root, message) {
     const toast = root.querySelector('[data-hr-fp-toast]');

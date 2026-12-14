@@ -3,7 +3,7 @@
  * Filters operate on displayed rows only. Export downloads a PDF.
  */
 
-import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert';
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
 
 function showMaternalToast(root, message) {
     const toast = root.querySelector('[data-hr-mc-toast]');

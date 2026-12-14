@@ -5,7 +5,7 @@
  * operate on the server-rendered session rows. Export remains a UI-phase toast.
  */
 
-import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert';
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
 
 function showOperationTimbangToast(root, message) {
     const toast = root.querySelector('[data-hr-ot-toast]');

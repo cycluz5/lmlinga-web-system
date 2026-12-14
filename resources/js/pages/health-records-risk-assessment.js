@@ -3,7 +3,7 @@
  * Filters operate on displayed rows. Export downloads a PDF.
  */
 
-import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert';
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert.js';
 
 function showRiskAssessmentToast(root, message) {
     const toast = root.querySelector('[data-hr-ra-toast]');
