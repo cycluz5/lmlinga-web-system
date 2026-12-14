@@ -4,6 +4,8 @@
  * Resident search runs on the dedicated Select a resident page.
  */
 
+import { setExportEmpty, setExportHref } from './export-empty-alert';
+
 function initListingFilters(root) {
     const form = root.querySelector('[data-hr-death-filter-form]');
     if (!form) {
@@ -311,9 +313,10 @@ function renderHrdReportPreview(reportRoot, rows, options) {
 
     const params = hrdBuildExportParams(options);
     const exportLink = reportRoot.querySelector('[data-hrd-export]');
+    setExportEmpty(exportLink, visibleRows.length === 0);
     if (exportLink && exportBase) {
         const query = params.toString();
-        exportLink.setAttribute('href', query ? `${exportBase}?${query}` : exportBase);
+        setExportHref(exportLink, query ? `${exportBase}?${query}` : exportBase);
     }
 }
 

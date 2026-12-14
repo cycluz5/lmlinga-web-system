@@ -59,6 +59,12 @@ final class MinimalTabularPdf
             }
         }
 
+        $signatureLines = PdfSignatureBlock::lines(PdfSignatureBlock::resolve());
+        $pdf->ensureSpace(count($signatureLines) * self::LINE_HEIGHT + 2);
+        foreach ($signatureLines as $signatureLine) {
+            $pdf->addLine($signatureLine, 10);
+        }
+
         $pdf->finalizePage();
 
         return $pdf->build();

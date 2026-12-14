@@ -51,15 +51,19 @@
             <p class="lml-hp-report__count" data-hp-report-count aria-live="polite">0 members in preview</p>
             <div class="lml-hp-report__actions">
                 <a
-                    class="lml-hp-report__export-btn lml-focus-ring"
+                    class="lml-hp-report__export-btn lml-focus-ring{{ count($reportRows ?? []) === 0 ? ' is-disabled' : '' }}"
                     data-hp-export
-                    href="{{ $exportBase }}"
+                    data-export-trigger
+                    data-signatory-export
+                    @if (count($reportRows ?? []) === 0) data-export-empty="1" aria-disabled="true" tabindex="-1" role="link" data-export-href="{{ $exportBase }}" @else href="{{ $exportBase }}" @endif
                 >
                     <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
                     <span>Export PDF</span>
                 </a>
             </div>
         </div>
+
+        <x-lml.signatory-fields />
 
         <div class="lml-hp-report__preview-letterhead">
             <div class="lml-hp-report__preview-brand">

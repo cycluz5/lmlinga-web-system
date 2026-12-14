@@ -58,8 +58,11 @@
                     </a>
                     <button
                         type="button"
-                        class="lml-hr-mc__export-btn lml-focus-ring"
+                        class="lml-hr-mc__export-btn lml-focus-ring{{ count($rows) === 0 ? ' is-disabled' : '' }}"
                         data-hr-mc-export
+                        data-export-trigger
+                        data-signatory-export
+                        @if (count($rows) === 0) data-export-empty="1" aria-disabled="true" disabled @endif
                         aria-label="Export Maternal Care data"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
@@ -75,6 +78,8 @@
                 aria-live="polite"
                 hidden
             ></div>
+
+            <x-lml.signatory-fields />
 
             <div
                 class="lml-hr-mc__stats lml-hr-mc__stats--resident"

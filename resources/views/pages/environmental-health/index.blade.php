@@ -34,7 +34,16 @@
     >
         <header class="lml-eh-dashboard__header">
             <h2 class="visually-hidden" id="lml-eh-dashboard-heading">Environmental Health</h2>
-            <a class="lml-eh-dashboard__export-btn lml-focus-ring" href="{{ $reportBuilderUrl }}">
+            <a
+                class="lml-eh-dashboard__export-btn lml-focus-ring"
+                data-eh-list-export
+                data-export-trigger
+                @if ((int) $totalUnfiltered === 0)
+                    data-export-empty="1" aria-disabled="true" tabindex="-1" role="link" data-export-href="{{ $reportBuilderUrl }}"
+                @else
+                    href="{{ $reportBuilderUrl }}"
+                @endif
+            >
                 <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
                 <span>Export Data</span>
             </a>

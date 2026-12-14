@@ -5,6 +5,8 @@
  * operate on the server-rendered session rows. Export remains a UI-phase toast.
  */
 
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert';
+
 function showOperationTimbangToast(root, message) {
     const toast = root.querySelector('[data-hr-ot-toast]');
     if (!toast) {
@@ -67,6 +69,8 @@ function applyOperationTimbangFilters(root) {
     if (results) {
         results.textContent = `Showing ${visible} of ${total} children`;
     }
+
+    syncExportEmpty(root, visible === 0);
 
     if (empty) {
         empty.hidden = visible > 0 || rows.length === 0;
@@ -405,9 +409,10 @@ function renderHrotReportPreview(reportRoot, rows, options) {
 
     const params = hrotBuildExportParams(reportRoot, options);
     const exportLink = reportRoot.querySelector('[data-hrot-export]');
+    setExportEmpty(exportLink, visibleRows.length === 0);
     if (exportLink && exportBase) {
         const query = params.toString();
-        exportLink.setAttribute('href', query ? `${exportBase}?${query}` : exportBase);
+        setExportHref(exportLink, query ? `${exportBase}?${query}` : exportBase);
     }
 }
 

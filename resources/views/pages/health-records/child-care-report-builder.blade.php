@@ -121,15 +121,19 @@
             <p class="lml-hr-cc-report__count" data-hrcc-report-count aria-live="polite">0 records in preview</p>
             <div class="lml-hr-cc-report__actions">
                 <a
-                    class="lml-hr-cc-report__export-btn lml-focus-ring"
+                    class="lml-hr-cc-report__export-btn lml-focus-ring{{ count($reportRows ?? []) === 0 ? ' is-disabled' : '' }}"
                     data-hrcc-export
-                    href="{{ $exportBase }}"
+                    data-export-trigger
+                    data-signatory-export
+                    @if (count($reportRows ?? []) === 0) data-export-empty="1" aria-disabled="true" tabindex="-1" role="link" data-export-href="{{ $exportBase }}" @else href="{{ $exportBase }}" @endif
                 >
                     <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
                     <span>Export PDF</span>
                 </a>
             </div>
         </div>
+
+        <x-lml.signatory-fields />
 
         <div class="lml-hr-cc-report__preview-letterhead">
             <div class="lml-hr-cc-report__preview-brand">

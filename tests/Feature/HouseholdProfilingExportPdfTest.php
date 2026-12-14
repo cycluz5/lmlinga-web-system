@@ -138,4 +138,24 @@ class HouseholdProfilingExportPdfTest extends TestCase
         $response->assertHeader('content-type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', $response->getContent());
     }
-}
+
+    public function test_signature_block_appears_once_after_nothing_follows(): void
+    {
+        $household = Household::factory()->create(['household_no' => 'HH-904', 'zone' => 'Zone 2']);
+        Resident::factory()->create(['household_id' => $household->id, 'relation' => 'Head']);
+
+        $this->actingAsStaff(StaffRole::BHW);
+        $content = $this->get(route('household-profiling.export'))->getContent();
+
+        $this->assertSame(1, substr_count($content, 'Prepared by:'));
+        $this->assertGreaterThan(strpos($content, 'Nothing follows'), strpos($content, 'Prepared by:'));
+    }
+
+    public function test_signature_block_appears_once_on_empty_export(): void
+    {
+        $this->actingAsStaff(StaffRole::ADMIN);
+        $content = $this->get(route('household-profiling.export'))->getContent();
+
+        $this->assertSame(1, substr_count($content, 'Prepared by:'));
+        $this->assertGreaterThan(strpos($content, 'Nothing follows'), strpos($content, 'Prepared by:'));
+    }}

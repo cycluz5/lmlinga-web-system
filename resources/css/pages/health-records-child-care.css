@@ -2602,6 +2602,7 @@
 }
 
 .lml-hr-cc-report__data-table {
+    width: 100%;
     border-collapse: collapse;
     font-size: 0.8rem;
     white-space: nowrap;
@@ -3156,6 +3157,7 @@
 }
 
 .lml-hr-dw-report__data-table {
+    width: 100%;
     border-collapse: collapse;
     font-size: 0.8rem;
     white-space: nowrap;
@@ -3449,6 +3451,7 @@
 }
 
 .lml-hr-ot-report__data-table {
+    width: 100%;
     border-collapse: collapse;
     font-size: 0.8rem;
     white-space: nowrap;
@@ -3490,4 +3493,9 @@
         height: auto;
         overflow: visible;
     }
+}
+
+/* Vitamin A report preview: span the full card width (min-width keeps it scrollable on phones). */
+.lml-hr-va-report__table {
+    width: 100%;
 }

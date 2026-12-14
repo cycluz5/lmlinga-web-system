@@ -679,6 +679,66 @@ class EnvironmentalHealthDashboardTest extends TestCase
         }
     }
 
+    public function test_pdf_signature_block_appears_once_after_nothing_follows(): void
+    {
+        $this->seedCompletedHousehold('HH-940', [
+            'zone' => 'Zone Sign',
+            'street' => 'Sign St.',
+            'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_III,
+            'toilet_type' => 'pour_flush_connected_to_septic_or_sewer',
+            'head_first' => 'Sign',
+            'head_last' => 'Head',
+        ]);
+
+        $content = $this->get(route('environmental-health.export', [
+            'format' => 'pdf',
+            'scope' => 'zone',
+            'zone' => 'Zone Sign',
+        ]))->getContent();
+
+        $this->assertSame(1, substr_count($content, 'Prepared by:'));
+        foreach (['Noted by:', 'Approved by:'] as $needle) {
+            $this->assertStringNotContainsString($needle, $content);
+        }
+        $this->assertGreaterThan(strpos($content, 'Nothing follows'), strpos($content, 'Prepared by:'));
+    }
+
+    public function test_pdf_signature_block_is_not_repeated_on_multi_page_export(): void
+    {
+        for ($i = 1; $i <= 8; $i++) {
+            $this->seedCompletedHousehold('HH-97'.$i, [
+                'zone' => 'Zone Pages',
+                'street' => 'Pages St.',
+                'water_supply_status' => DemoHouseholdWaterSupply::WATER_LEVEL_III,
+                'toilet_type' => 'pour_flush_connected_to_septic_or_sewer',
+                'head_first' => 'Pages',
+                'head_last' => 'Head'.$i,
+            ]);
+        }
+
+        $content = $this->get(route('environmental-health.export', [
+            'format' => 'pdf',
+            'scope' => 'zone',
+            'zone' => 'Zone Pages',
+        ]))->getContent();
+
+        $this->assertGreaterThan(1, substr_count($content, '/Type /Page'.chr(10)) + substr_count($content, '/Type /Page '), 'fixture should span pages');
+        $this->assertSame(1, substr_count($content, 'Prepared by:'));
+        $this->assertSame(1, substr_count($content, 'Nothing follows'));
+        $this->assertGreaterThan(strpos($content, 'Nothing follows'), strpos($content, 'Prepared by:'));
+    }
+
+    public function test_pdf_signature_block_appears_once_on_empty_report(): void
+    {
+        $content = $this->get(route('environmental-health.export', [
+            'format' => 'pdf',
+            'scope' => 'zone',
+            'zone' => 'Zone Does Not Exist',
+        ]))->getContent();
+
+        $this->assertSame(1, substr_count($content, 'Prepared by:'));
+        $this->assertGreaterThan(strpos($content, 'Nothing follows'), strpos($content, 'Prepared by:'));
+    }
     public function test_report_builder_page_loads_with_sectioned_preview(): void
     {
         $this->seedCompletedHousehold('HH-917', [
@@ -780,7 +840,6 @@ class EnvironmentalHealthDashboardTest extends TestCase
         return Household::factory()->create([
             'household_no' => $householdNo,
             'zone' => $zone,
-            'street' => $street,
             'date_registered' => '2026-01-15',
         ]);
     }

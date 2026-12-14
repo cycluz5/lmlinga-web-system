@@ -27,6 +27,24 @@ class HealthRecordsMaternalReportBuilderTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_export_trigger_is_marked_empty_only_when_there_are_no_rows(): void
+    {
+        $this->actingAsStaff(StaffRole::BHW);
+        $empty = $this->get(route('health-records.maternal.report-builder'))->assertOk()->getContent();
+        $this->assertMatchesRegularExpression('/<a[^>]*data-hrmc-export[^>]*data-export-empty="1"[^>]*aria-disabled="true"/s', $empty);
+        $this->assertStringContainsString('is-disabled', $empty);
+        $this->assertDoesNotMatchRegularExpression('/<a[^>]*data-hrmc-export[^>]*\shref=/s', $empty);
+        $this->assertMatchesRegularExpression('/<a[^>]*data-hrmc-export[^>]*data-export-href="[^"]+"/s', $empty);
+        $this->assertMatchesRegularExpression('/<a[^>]*data-hrmc-export[^>]*tabindex="-1"/s', $empty);
+
+        $this->createMaternalRecord('Grace Ramos', 'Zone 8', '2026-09-10');
+
+        $filled = $this->get(route('health-records.maternal.report-builder'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('data-export-empty="1"', $filled);
+        $this->assertMatchesRegularExpression('/<a[^>]*data-hrmc-export[^>]*\shref="[^"]+"/s', $filled);
+        $this->assertDoesNotMatchRegularExpression('/<a[^>]*data-hrmc-export[^>]*aria-disabled/s', $filled);
+    }
+
     public function test_report_builder_page_loads_with_filters_and_preview(): void
     {
         $this->createMaternalRecord('Grace Ramos', 'Zone 8', '2026-09-10');

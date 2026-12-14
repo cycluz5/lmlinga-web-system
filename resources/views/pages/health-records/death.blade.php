@@ -38,9 +38,14 @@
 
                 <div class="lml-hr-death__actions">
                     <a
-                        href="{{ route('health-records.death.report-builder', $reportBuilderQuery) }}"
+                        @if (! $hasDataset)
+                            data-export-empty="1" aria-disabled="true" tabindex="-1" role="link" data-export-href="{{ route('health-records.death.report-builder', $reportBuilderQuery) }}"
+                        @else
+                            href="{{ route('health-records.death.report-builder', $reportBuilderQuery) }}"
+                        @endif
                         class="lml-hr-death__export-btn lml-focus-ring"
                         data-hr-death-export
+                        data-export-trigger
                         aria-label="Choose report options before exporting Death Records as PDF"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>

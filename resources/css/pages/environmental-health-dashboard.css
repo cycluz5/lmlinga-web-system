@@ -1046,6 +1046,7 @@
 /* One merged table per page — group header row + field header row repeat
    on every page so a continuation page stays self-explanatory. */
 .lml-eh-report__data-table {
+    width: 100%;
     border-collapse: collapse;
     font-size: 0.75rem;
     white-space: nowrap;

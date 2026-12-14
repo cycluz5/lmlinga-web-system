@@ -186,11 +186,20 @@ final class MaternalCarePdf
             $y -= self::CONTINUATION_STRIP_H + self::CONTINUATION_GAP;
         };
 
+        $signatories = PdfSignatureBlock::resolve();
+
         if ($rows === []) {
             $drawPageHeader();
             $commands[] = self::text(self::BODY_SIZE, self::MARGIN_X, $y, 'No maternal care records found.');
             $y -= 28;
             $commands[] = self::centeredText(self::BODY_SIZE, $y, 'Nothing follows');
+            $commands = array_merge($commands, PdfSignatureBlock::commands(
+                $y,
+                self::MARGIN_X,
+                self::PAGE_WIDTH - (self::MARGIN_X * 2),
+                $signatories,
+                static fn (float $size, float $x, float $yy, string $s, string $font = 'F1'): string => self::text((int) $size, $x, $yy, $s, $font)
+            ));
             $flush();
 
             return self::assemble($pages, $pageImages, $fontRegular, $fontBold);
@@ -242,12 +251,19 @@ final class MaternalCarePdf
             }
         }
 
-        if ($y - 36 < self::MARGIN_BOTTOM + 8) {
+        if ($y - (36 + PdfSignatureBlock::height($signatories)) < self::MARGIN_BOTTOM + 8) {
             $flush();
             $drawPageHeader();
         }
         $y -= 8;
         $commands[] = self::centeredText(self::BODY_SIZE, $y, 'Nothing follows');
+        $commands = array_merge($commands, PdfSignatureBlock::commands(
+            $y,
+            self::MARGIN_X,
+            self::PAGE_WIDTH - (self::MARGIN_X * 2),
+            $signatories,
+            static fn (float $size, float $x, float $yy, string $s, string $font = 'F1'): string => self::text((int) $size, $x, $yy, $s, $font)
+        ));
         $flush();
 
         return self::assemble($pages, $pageImages, $fontRegular, $fontBold);

@@ -2,6 +2,8 @@
  * Health Records → Family Planning → Non-Resident clients.
  */
 
+import { syncExportEmpty } from './export-empty-alert';
+
 function showNrToast(root, message) {
     const toast = root.querySelector('[data-hr-fp-nr-toast]');
     if (!toast) {
@@ -62,6 +64,8 @@ function applyNrListingFilters(root) {
             results.textContent = `Showing 1 to ${visible} of ${total} entries`;
         }
     }
+
+    syncExportEmpty(root, visible === 0);
 
     if (empty) {
         empty.hidden = visible > 0 || rows.length === 0;

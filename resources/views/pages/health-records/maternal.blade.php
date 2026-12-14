@@ -47,6 +47,8 @@
                         type="button"
                         class="lml-hr-mc__export-btn lml-focus-ring"
                         data-hr-mc-export
+                        data-export-trigger
+                         @if (! $hasRecords) data-export-empty="1" aria-disabled="true" disabled @endif
                         aria-label="Export Maternal Care data"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>

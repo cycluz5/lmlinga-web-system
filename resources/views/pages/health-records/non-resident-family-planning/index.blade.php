@@ -57,8 +57,11 @@
                     </a>
                     <button
                         type="button"
-                        class="lml-hr-fp-nr__export-btn lml-focus-ring"
+                        class="lml-hr-fp-nr__export-btn lml-focus-ring{{ count($clients) === 0 ? ' is-disabled' : '' }}"
                         data-hr-fp-nr-export
+                        data-export-trigger
+                        data-signatory-export
+                        @if (count($clients) === 0) data-export-empty="1" aria-disabled="true" disabled @endif
                         aria-label="Export non-resident family planning data"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>
@@ -74,6 +77,8 @@
                 aria-live="polite"
                 @if (! session('status')) hidden @endif
             >{{ session('status') }}</div>
+
+            <x-lml.signatory-fields />
 
             <div
                 class="lml-hr-fp-nr__filters"

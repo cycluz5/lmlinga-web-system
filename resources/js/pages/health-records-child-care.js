@@ -2,6 +2,8 @@
  * Health Records → Child Care summary — client-side filters.
  */
 
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert';
+
 function showToast(root, message) {
     const toast = root.querySelector('[data-hr-cc-toast]');
     if (!toast) {
@@ -248,6 +250,8 @@ function applyFilters(root) {
     if (results) {
         results.textContent = `Showing ${visible} of ${total} residents`;
     }
+
+    syncExportEmpty(root, visible === 0);
 
     updateChildCareStats(root, rows);
 
@@ -587,9 +591,10 @@ function renderHrccReportPreview(reportRoot, rows, options) {
 
     const params = hrccBuildExportParams(options);
     const exportLink = reportRoot.querySelector('[data-hrcc-export]');
+    setExportEmpty(exportLink, visibleRows.length === 0);
     if (exportLink && exportBase) {
         const query = params.toString();
-        exportLink.setAttribute('href', query ? `${exportBase}?${query}` : exportBase);
+        setExportHref(exportLink, query ? `${exportBase}?${query}` : exportBase);
     }
 }
 

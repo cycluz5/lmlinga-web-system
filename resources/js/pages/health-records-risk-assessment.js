@@ -3,6 +3,8 @@
  * Filters operate on displayed rows. Export downloads a PDF.
  */
 
+import { setExportEmpty, setExportHref, syncExportEmpty } from './export-empty-alert';
+
 function showRiskAssessmentToast(root, message) {
     const toast = root.querySelector('[data-hr-ra-toast]');
     if (!toast) {
@@ -140,6 +142,8 @@ function applyRiskAssessmentFilters(root) {
     if (results) {
         results.textContent = `Showing ${visible} of ${total} assessed clients`;
     }
+
+    syncExportEmpty(root, visible === 0);
 
     updateRiskAssessmentStats(root, rows);
 
@@ -446,9 +450,10 @@ function renderHrraReportPreview(reportRoot, rows, columnPages, options) {
 
     const params = hrraBuildExportParams(options);
     const exportLink = reportRoot.querySelector('[data-hrra-export]');
+    setExportEmpty(exportLink, visibleRows.length === 0);
     if (exportLink && exportBase) {
         const query = params.toString();
-        exportLink.setAttribute('href', query ? `${exportBase}?${query}` : exportBase);
+        setExportHref(exportLink, query ? `${exportBase}?${query}` : exportBase);
     }
 }
 

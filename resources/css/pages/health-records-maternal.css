@@ -1586,6 +1586,7 @@ a.lml-hr-mc__scope-pill:hover {
 }
 
 .lml-hr-mc-report__data-table {
+    width: 100%;
     border-collapse: collapse;
     font-size: 0.8rem;
     white-space: nowrap;

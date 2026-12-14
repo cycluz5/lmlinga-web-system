@@ -14,6 +14,7 @@
         use App\Support\HealthRecordsVitaminA;
 
         $rows = $rows ?? [];
+        $vaTargetEmpty = (int) (collect($rows)->firstWhere('is_total', true)['target'] ?? 0) === 0;
         $zones = $zones ?? [];
         $years = $years ?? HealthRecordsVitaminA::years();
         $months = $months ?? HealthRecordsVitaminA::monthOptions();
@@ -65,6 +66,8 @@
                         type="button"
                         class="lml-hr-child-care__export-btn lml-focus-ring"
                         data-hr-va-export
+                        data-export-trigger
+                         @if ($vaTargetEmpty) data-export-empty="1" aria-disabled="true" disabled @endif
                         aria-label="Export Vitamin A data"
                     >
                         <i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>

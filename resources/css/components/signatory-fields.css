@@ -1,0 +1,120 @@
+/* Signatory fields — shared by every export screen (x-lml.signatory-fields). */
+
+.lml-signatory-fields {
+    min-width: 0;
+    margin: 0.75rem 0;
+    padding: 0.75rem 1rem;
+    border: 1px solid #d1d5db;
+    border-radius: 0.55rem;
+    background: #fff;
+}
+
+.lml-signatory-fields__legend {
+    float: none;
+    width: auto;
+    margin: 0;
+    padding: 0 0.35rem;
+    color: var(--lml-deep-green, #14532d);
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+
+.lml-signatory-fields__hint {
+    margin: 0 0 0.6rem;
+    color: #6b7280;
+    font-size: 0.8125rem;
+}
+
+.lml-signatory-fields__row {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.6fr);
+    gap: 0.5rem 0.75rem;
+    margin-bottom: 0.5rem;
+}
+
+.lml-signatory-fields__field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
+.lml-signatory-fields__label {
+    color: #4b5563;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.lml-signatory-fields__input {
+    width: 100%;
+    min-width: 0;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid #d1d5db;
+    border-radius: 0.4rem;
+    background: #fff;
+    color: #111827;
+    font-size: 0.875rem;
+}
+
+.lml-signatory-fields__actions {
+    display: flex;
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem 0.75rem;
+}
+
+.lml-signatory-fields__check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    color: #374151;
+    font-size: 0.8125rem;
+}
+
+.lml-signatory-fields__check[hidden] {
+    display: none;
+}
+
+.lml-signatory-fields__remove,
+.lml-signatory-fields__add-btn {
+    padding: 0.35rem 0.75rem;
+    border: 1px solid #d1d5db;
+    border-radius: 0.4rem;
+    background: #fff;
+    color: #14532d;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.lml-signatory-fields__remove {
+    margin-left: auto;
+    color: #b91c1c;
+}
+
+.lml-signatory-fields__remove:disabled,
+.lml-signatory-fields__add-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+.lml-signatory-fields__add {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+}
+
+@media (max-width: 640px) {
+    .lml-signatory-fields {
+        padding: 0.65rem 0.75rem;
+    }
+
+    .lml-signatory-fields__row {
+        grid-template-columns: minmax(0, 1fr);
+        padding-bottom: 0.5rem;
+        border-bottom: 1px dashed #e5e7eb;
+    }
+}
