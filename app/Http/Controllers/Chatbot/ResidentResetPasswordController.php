@@ -54,6 +54,7 @@ class ResidentResetPasswordController extends Controller
         }
 
         $account->password = Hash::make($validated['password']);
+        $account->clearTemporaryPassword();
         $account->save();
 
         $resetRow->forceFill([

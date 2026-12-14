@@ -52,6 +52,7 @@ class User extends Authenticatable
         'status',
         'must_change_password',
         'temp_password_issued_at',
+        'temp_password_expires_at',
         'created_by',
         'email_verified_at',
     ];
@@ -76,6 +77,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'must_change_password' => 'boolean',
             'temp_password_issued_at' => 'datetime',
+            'temp_password_expires_at' => 'datetime',
         ];
     }
 
@@ -127,6 +129,46 @@ class User extends Authenticatable
                 $user->name = $user->composeDisplayName();
             }
         });
+    }
+
+    public const TEMP_PASSWORD_NONE = 'none';
+
+    public const TEMP_PASSWORD_PENDING = 'pending';
+
+    public const TEMP_PASSWORD_EXPIRED = 'expired';
+
+    /**
+     * True while the account still holds a system-issued temporary password (not yet replaced).
+     */
+    public function holdsTemporaryPassword(): bool
+    {
+        return Schema::hasColumn($this->getTable(), 'temp_password_issued_at')
+            && $this->temp_password_issued_at !== null;
+    }
+
+    /**
+     * True when the temporary password is past its expiry. A temporary password without an expiry
+     * (accounts created before expiry existed) never expires.
+     */
+    public function temporaryPasswordExpired(): bool
+    {
+        if (! $this->holdsTemporaryPassword() || ! Schema::hasColumn($this->getTable(), 'temp_password_expires_at')) {
+            return false;
+        }
+
+        return $this->temp_password_expires_at !== null && $this->temp_password_expires_at->isPast();
+    }
+
+    /**
+     * @return self::TEMP_PASSWORD_NONE|self::TEMP_PASSWORD_PENDING|self::TEMP_PASSWORD_EXPIRED
+     */
+    public function temporaryPasswordState(): string
+    {
+        if (! $this->holdsTemporaryPassword()) {
+            return self::TEMP_PASSWORD_NONE;
+        }
+
+        return $this->temporaryPasswordExpired() ? self::TEMP_PASSWORD_EXPIRED : self::TEMP_PASSWORD_PENDING;
     }
 
     public function composeDisplayName(): string

@@ -100,8 +100,6 @@ class UpdateHealthWorkerRequest extends FormRequest
                 $this->uniqueStaffIdentifier('username', $userId),
             ],
             'hw_status' => ['required', 'string', Rule::in(StaffAccountStatus::ALL)],
-            'hw_password' => ['nullable', 'string', 'confirmed'],
-            'hw_password_confirmation' => ['nullable', 'string'],
             'hw_photo' => ['nullable', 'image', 'mimes:jpeg,jpg,png', 'max:2048'],
             'hw_remove_photo' => ['nullable', 'boolean'],
         ];
@@ -110,13 +108,6 @@ class UpdateHealthWorkerRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
-            if ($this->filled('hw_password')) {
-                $password = (string) $this->input('hw_password');
-                if (! StrongPassword::meetsRequirements($password)) {
-                    $validator->errors()->add('hw_password', StrongPassword::MESSAGE);
-                }
-            }
-
             $role = StaffRole::normalize($this->input('hw_role'));
             if ($role === null && $this->filled('hw_role')) {
                 $validator->errors()->add('hw_role', 'Invalid staff role.');

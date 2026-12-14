@@ -57,50 +57,41 @@ class StrongPasswordValidationTest extends TestCase
             'mobile' => '09170001111',
             'role' => 'BHW',
             'status' => StaffAccountStatus::ACTIVE,
-            'password' => 'StrongPass!1',
-            'password_confirmation' => 'StrongPass!1',
         ], $overrides);
     }
 
-    public function test_letters_only_password_rejected(): void
+    public function test_create_form_no_longer_validates_or_stores_a_typed_password(): void
     {
         $this->authenticateAdmin();
+
+        // A weak typed password is not an error any more: the field is gone and the system generates the credential.
         $this->post(route('user-management.health-workers.store'), $this->validWorkerPayload([
-                'password' => 'abcdefgh',
-                'password_confirmation' => 'abcdefgh',
-            ]))
-            ->assertSessionHasErrors('password');
+            'password' => 'abcdefgh',
+            'password_confirmation' => 'abcdefgh',
+        ]))->assertSessionHasNoErrors()->assertRedirect();
+
+        $user = User::query()->where('email', 'new.worker@example.test')->firstOrFail();
+        $this->assertFalse(Hash::check('abcdefgh', (string) $user->password));
     }
 
-    public function test_numbers_only_password_rejected(): void
+    public function test_generated_password_meets_the_strong_password_contract_and_is_hashed(): void
     {
-        $this->authenticateAdmin();
-        $this->post(route('user-management.health-workers.store'), $this->validWorkerPayload([
-                'password' => '12345678',
-                'password_confirmation' => '12345678',
-            ]))
-            ->assertSessionHasErrors('password');
-    }
-
-    public function test_letters_and_numbers_without_symbol_rejected(): void
-    {
-        $this->authenticateAdmin();
-        $this->post(route('user-management.health-workers.store'), $this->validWorkerPayload([
-                'password' => 'Abcdefg1',
-                'password_confirmation' => 'Abcdefg1',
-            ]))
-            ->assertSessionHasErrors('password');
-    }
-
-    public function test_strong_password_accepted_and_hashed(): void
-    {
+        \Illuminate\Support\Facades\Mail::fake();
         $this->authenticateAdmin();
         $this->post(route('user-management.health-workers.store'), $this->validWorkerPayload())
             ->assertRedirect();
 
         $user = User::query()->where('email', 'new.worker@example.test')->firstOrFail();
-        $this->assertTrue(Hash::check('StrongPass!1', (string) $user->password));
-        $this->assertNotSame('StrongPass!1', (string) $user->getAttributes()['password']);
+        $mailed = null;
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\StaffAccountCredentialsMail::class, function ($mail) use (&$mailed): bool {
+            $mailed = $mail->content()->with['temporaryPassword'];
+
+            return true;
+        });
+
+        $this->assertTrue(StrongPassword::meetsRequirements((string) $mailed));
+        $this->assertTrue(Hash::check((string) $mailed, (string) $user->password));
+        $this->assertNotSame($mailed, (string) $user->getAttributes()['password']);
     }
 
     public function test_strength_levels_match_contract(): void
@@ -154,5 +145,19 @@ class StrongPasswordValidationTest extends TestCase
             'new_password' => 'abcdefgh',
             'new_password_confirmation' => 'abcdefgh',
         ])->assertSessionHasErrors('new_password');
+    }
+
+    public function test_contract_requires_capital_small_number_and_symbol(): void
+    {
+        $this->assertTrue(StrongPassword::meetsRequirements('Abcdef1!'));
+        $this->assertFalse(StrongPassword::meetsRequirements('abcdef1!'), 'no capital letter');
+        $this->assertFalse(StrongPassword::meetsRequirements('ABCDEF1!'), 'no small letter');
+        $this->assertFalse(StrongPassword::meetsRequirements('Abcdefg!'), 'no number');
+        $this->assertFalse(StrongPassword::meetsRequirements('Abcdefg1'), 'no symbol');
+        $this->assertFalse(StrongPassword::meetsRequirements('Ab1!'), 'too short');
+        $this->assertSame(
+            'Use at least 8 characters with a capital letter, a small letter, a number, and a symbol.',
+            StrongPassword::MESSAGE
+        );
     }
 }

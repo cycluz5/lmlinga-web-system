@@ -163,8 +163,12 @@ class AdminHealthWorkerAccountPersistenceTest extends TestCase
         $this->assertSame('09171112222', $user->mobile_number);
         $this->assertSame(StaffAccountStatus::ACTIVE, $user->status);
         $this->assertTrue($user->must_change_password);
-        $this->assertTrue(Hash::check('TempPass!123', (string) DB::table('users')->where('id', $user->id)->value('password')));
-        $this->assertNotSame('TempPass!123', (string) DB::table('users')->where('id', $user->id)->value('password'));
+        // The system generates the password; a typed one is never stored. Only the hash is persisted.
+        $stored = (string) DB::table('users')->where('id', $user->id)->value('password');
+        $this->assertFalse(Hash::check('TempPass!123', $stored));
+        $this->assertTrue(Hash::info($stored)['algoName'] !== 'unknown');
+        $this->assertNotNull($user->temp_password_issued_at);
+        $this->assertNotNull($user->temp_password_expires_at);
 
         // Incomplete profile — never invent demographics / address / username / photo.
         $this->assertNull($user->sex);
@@ -563,25 +567,21 @@ class AdminHealthWorkerAccountPersistenceTest extends TestCase
         $this->assertFalse($worker->fresh()->must_change_password);
     }
 
-    public function test_edit_with_password_hashes_and_sets_must_change_password(): void
+    public function test_send_new_temporary_password_hashes_and_sets_must_change_password(): void
     {
+        \Illuminate\Support\Facades\Mail::fake();
         $worker = $this->seedWorker();
-        $newPassword = 'BrandNewPass!99';
+        $originalHash = (string) DB::table('users')->where('id', $worker->id)->value('password');
 
         $this->actingAsAdminSession()
-            ->put(
-                route('user-management.health-workers.update', ['id' => (string) $worker->id]),
-                $this->validUpdatePayload($worker, [
-                    'hw_password' => $newPassword,
-                    'hw_password_confirmation' => $newPassword,
-                ])
-            )
+            ->post(route('user-management.health-workers.temp-password', ['id' => (string) $worker->id]))
             ->assertRedirect();
 
         $raw = (string) DB::table('users')->where('id', $worker->id)->value('password');
-        $this->assertNotSame($newPassword, $raw);
-        $this->assertTrue(Hash::check($newPassword, $raw));
+        $this->assertNotSame($originalHash, $raw);
+        $this->assertFalse(Hash::check('OriginalPass!123', $raw));
         $this->assertTrue($worker->fresh()->must_change_password);
+        $this->assertNotNull($worker->fresh()->temp_password_expires_at);
     }
 
     public function test_duplicate_username_and_email_are_rejected(): void

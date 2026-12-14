@@ -10,6 +10,7 @@ use App\Services\HealthWorkerAccountService;
 use App\Support\HealthWorkerUiCatalog;
 use App\Support\Offline\OfflineFieldHasher;
 use App\Support\ResidentAccountUiCatalog;
+use App\Support\TemporaryPassword;
 use App\Support\UserManagementErdMode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -43,7 +44,7 @@ class HealthWorkerAccountController extends Controller
         return view('pages.user-management.health-worker-create', [
             'active' => 'user-management',
             'pageTitle' => 'Create Account',
-            'pageSubtitle' => 'Add a Barangay Health Worker account with a temporary password.',
+            'pageSubtitle' => 'Add a Barangay Health Worker account. A temporary password is generated and emailed to the worker.',
         ]);
     }
 
@@ -54,17 +55,19 @@ class HealthWorkerAccountController extends Controller
     public function store(StoreHealthWorkerRequest $request): RedirectResponse
     {
         $data = $request->validated();
-        $user = $this->accounts->createFromSlimForm($data);
+        $temporaryPassword = null;
+        $user = $this->accounts->createFromSlimForm($data, $temporaryPassword);
 
         // Sent after the account transaction has committed; a mail failure never undoes the account.
-        $sent = $this->accounts->sendCredentialsEmail($user, (string) $data['password']);
+        // The generated password is emailed to the worker only and is never shown on screen.
+        $sent = $this->accounts->sendCredentialsEmail($user, (string) $temporaryPassword);
         $address = strtolower(trim((string) $user->email));
 
         return redirect()
             ->route('user-management.index', ['tab' => 'workers'])
             ->with('status', $sent
                 ? "Health Worker account created successfully. Login details were emailed to {$address}."
-                : "Health Worker account created successfully, but the welcome email to {$address} could not be sent. Check the address or reset the password to resend.")
+                : "Health Worker account created successfully, but the welcome email to {$address} could not be sent. Check the address, then use \"Send new temporary password\" on the account to try again.")
             ->with('mail_warning', ! $sent);
     }
 
@@ -102,22 +105,36 @@ class HealthWorkerAccountController extends Controller
         $data = $request->validated();
         $updated = $this->accounts->update($user, $data);
 
-        $status = 'Health Worker information updated successfully.';
-        $mailWarning = false;
-        if (HealthWorkerAccountService::updateChangesPassword($data)) {
-            $address = strtolower(trim((string) $updated->email));
-            if ($this->accounts->sendCredentialsEmail($updated, (string) $data['hw_password'], true)) {
-                $status .= " The new temporary password was emailed to {$address}.";
-            } else {
-                $mailWarning = true;
-                $status .= " The new password was saved, but the email to {$address} could not be sent. Check the address or reset the password again to resend.";
-            }
-        }
-
         return redirect()
             ->route('user-management.health-workers.view', ['id' => (string) $updated->id])
-            ->with('status', $status)
-            ->with('mail_warning', $mailWarning);
+            ->with('status', 'Health Worker information updated successfully.');
+    }
+
+    /**
+     * Admin action: replace the worker's password with a new emailed temporary password.
+     */
+    public function sendTemporaryPassword(string $id): RedirectResponse
+    {
+        $actor = Auth::user();
+        $target = HealthWorkerUiCatalog::findMutableUser($id);
+
+        if (! $actor instanceof User || $target === null) {
+            return redirect()
+                ->route('user-management.index', ['tab' => 'workers'])
+                ->withErrors([
+                    'hw_password' => 'This account could not be found. Persistable accounts use numeric user IDs.',
+                ]);
+        }
+
+        $sent = $this->accounts->issueTemporaryPassword($target, $actor);
+        $address = strtolower(trim((string) $target->email));
+
+        return redirect()
+            ->route('user-management.health-workers.view', ['id' => (string) $target->getKey()])
+            ->with('status', $sent
+                ? "A new temporary password was emailed to {$address}. It expires in ".TemporaryPassword::expiryHours().' hours.'
+                : "A new temporary password was saved, but the email to {$address} could not be sent. Check the address, then send a new temporary password again.")
+            ->with('mail_warning', ! $sent);
     }
 
     public function show(string $id): View

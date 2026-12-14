@@ -434,46 +434,23 @@
                                 <x-lml.select-input id="hw_status" name="hw_status" :options="$statusOptions" :selected="$worker['status'] ?? null" :required="true" data-hw-field="status" />
                                 <div class="lml-form-error" id="hw_status-error" hidden data-hw-error="status"></div>
                             </x-lml.form-group>
-                            <x-lml.form-group
-                                label="Password"
-                                name="hw_password"
-                                for="hw_password"
-                                :required="false"
-                                :optional="true"
-                                help="Leave both fields blank to keep the current password."
-                                class="lml-hw-wizard__field"
-                            >
-                                <x-lml.password-input
-                                    id="hw_password"
-                                    name="hw_password"
-                                    :required="false"
-                                    placeholder="Enter new password"
-                                    autocomplete="new-password"
-                                    data-hw-field="password"
-                                    data-hw-describedby-base="hw_password-help"
-                                />
-                                <div class="lml-form-error" id="hw_password-error" hidden data-hw-error="password"></div>
-                            </x-lml.form-group>
-                            <x-lml.form-group
-                                label="Confirm Password"
-                                name="hw_password_confirmation"
-                                for="hw_password_confirmation"
-                                :required="false"
-                                :optional="true"
-                                class="lml-hw-wizard__field"
-                            >
-                                <x-lml.password-input
-                                    id="hw_password_confirmation"
-                                    name="hw_password_confirmation"
-                                    :required="false"
-                                    placeholder="Confirm new password"
-                                    autocomplete="new-password"
-                                    describedby="hw_password-help"
-                                    data-hw-field="password_confirmation"
-                                    data-hw-describedby-base="hw_password-help"
-                                />
-                                <div class="lml-form-error" id="hw_password_confirmation-error" hidden data-hw-error="password_confirmation"></div>
-                            </x-lml.form-group>
+                            <div class="lml-hw-wizard__field" data-hw-temp-password-field>
+                                <span class="lml-form-label">Password</span>
+                                @include('pages.user-management.partials.temp-password-status', ['worker' => $worker])
+                                @if (($workerIsMutable ?? false) && (int) $worker['id'] !== (int) auth()->id())
+                                    <button
+                                        type="submit"
+                                        form="hw-temp-password-form"
+                                        class="lml-hw-wizard__btn lml-hw-wizard__btn--cancel lml-focus-ring"
+                                        data-hw-send-temp-password
+                                    >
+                                        Send new temporary password
+                                    </button>
+                                @endif
+                                @error('hw_password')
+                                    <div class="lml-form-error" role="alert">{{ $message }}</div>
+                                @enderror
+                            </div>
                         </div>
                     </section>
 
@@ -511,6 +488,17 @@
                         </button>
                     </div>
                 </form>
+                @if (($workerIsMutable ?? false) && (int) $worker['id'] !== (int) auth()->id())
+                    @php $tempHours = \App\Support\TemporaryPassword::expiryHours(); @endphp
+                    <form
+                        id="hw-temp-password-form"
+                        method="post"
+                        action="{{ route('user-management.health-workers.temp-password', ['id' => $worker['id']]) }}"
+                        onsubmit="return confirm('Send a new temporary password to this worker? Their current password will stop working. The new password is emailed to them and expires in {{ $tempHours }} {{ \Illuminate\Support\Str::plural('hour', $tempHours) }}.');"
+                    >
+                        @csrf
+                    </form>
+                @endif
             </div>
         </div>
     @endif

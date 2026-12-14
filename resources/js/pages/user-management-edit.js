@@ -32,7 +32,7 @@ const STEP_FIELDS = {
     2: ['mobile', 'email'],
     3: ['house_no', 'street', 'purok_zone', 'barangay', 'municipality', 'province', 'zip_code'],
     4: ['role', 'assigned_barangay', 'assigned_zone', 'date_appointed', 'end_of_appointment'],
-    5: ['username', 'status', 'password', 'password_confirmation'],
+    5: ['username', 'status'],
 };
 
 const toastTimers = new WeakMap();
@@ -291,39 +291,6 @@ function validateField(root, field) {
     }
 
     if (field === 'assigned_zone' && isLinguistRole(root)) {
-        return '';
-    }
-
-    // Edit page: leave password blank to keep the existing credential.
-    if (field === 'password') {
-        const confirmation = getFieldValue(root, 'password_confirmation');
-        if (!value && confirmation) {
-            return 'This field is required.';
-        }
-        if (!value) {
-            return '';
-        }
-        if (value.length < 8) {
-            return 'Password must be at least 8 characters.';
-        }
-        return '';
-    }
-
-    if (field === 'password_confirmation') {
-        const password = getFieldValue(root, 'password');
-        if (!password && !value) {
-            return '';
-        }
-        if (password && !value) {
-            return 'This field is required.';
-        }
-        if (!password && value) {
-            // Password field carries the required error for confirm-only.
-            return '';
-        }
-        if (value !== password) {
-            return 'Password and Confirm Password must match.';
-        }
         return '';
     }
 

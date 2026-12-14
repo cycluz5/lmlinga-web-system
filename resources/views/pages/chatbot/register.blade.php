@@ -192,23 +192,9 @@
                             >
                         </x-lml.form-group>
 
-                        <x-lml.form-group
-                            label="Password"
-                            name="password"
-                            :required="true"
-                            icon="bi-lock"
-                            class="lml-chatbot-register__field"
-                        >
-                            <x-lml.password-input
-                                name="password"
-                                id="password"
-                                :required="true"
-                                placeholder="Password"
-                                :toggle="true"
-                                autocomplete="new-password"
-                                class="lml-chatbot-register__control w-100"
-                            />
-                        </x-lml.form-group>
+                        <p class="lml-chatbot-register__note" role="note">
+                            We will email you a temporary password. It expires in {{ \App\Support\TemporaryPassword::expiryHours() }} hours. You will set your own password the first time you sign in.
+                        </p>
 
                         <div class="lml-chatbot-register__actions">
                             <button

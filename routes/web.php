@@ -8,6 +8,7 @@ use App\Http\Controllers\Chatbot\HouseholdInformationController;
 use App\Http\Controllers\Chatbot\HouseholdMemberHealthController;
 use App\Http\Controllers\Chatbot\HouseholdMemberInformationController;
 use App\Http\Controllers\Chatbot\HouseholdRecordRequestController;
+use App\Http\Controllers\Chatbot\ResidentChangePasswordController;
 use App\Http\Controllers\Chatbot\ResidentForgotPasswordController;
 use App\Http\Controllers\Chatbot\ResidentRegistrationController;
 use App\Http\Controllers\Chatbot\ResidentResetPasswordController;
@@ -56,14 +57,6 @@ Route::view('/chatbot/register', 'pages.chatbot.register')->name('chatbot.regist
 Route::post('/chatbot/register', [ResidentRegistrationController::class, 'store'])
     ->middleware('throttle:lmlinga-resident-register-otp-send')
     ->name('chatbot.register.store');
-Route::get('/chatbot/register/verify', [ResidentRegistrationController::class, 'showVerify'])->name('chatbot.register.verify');
-Route::post('/chatbot/register/verify', [ResidentRegistrationController::class, 'verify'])
-    ->middleware('throttle:lmlinga-resident-register-otp-verify')
-    ->name('chatbot.register.verify.submit');
-Route::post('/chatbot/register/verify/resend', [ResidentRegistrationController::class, 'resend'])
-    ->middleware('throttle:lmlinga-resident-register-otp-send')
-    ->name('chatbot.register.verify.resend');
-Route::post('/chatbot/register/verify/cancel', [ResidentRegistrationController::class, 'cancel'])->name('chatbot.register.verify.cancel');
 Route::view('/chatbot/login', 'pages.chatbot.login')->name('chatbot.login');
 Route::post('/chatbot/login', [ResidentLoginController::class, 'store'])->name('chatbot.login.store');
 Route::post('/chatbot/logout', [ResidentLoginController::class, 'destroy'])->name('chatbot.logout');
@@ -75,6 +68,13 @@ Route::get('/chatbot/reset-password/{token}', [ResidentResetPasswordController::
     ->name('chatbot.password.reset');
 Route::post('/chatbot/reset-password', [ResidentResetPasswordController::class, 'store'])
     ->name('chatbot.password.update');
+
+Route::get('/chatbot/change-password', [ResidentChangePasswordController::class, 'show'])
+    ->middleware(['resident.chatbot', 'auth.nocache'])
+    ->name('chatbot.password.change');
+Route::post('/chatbot/change-password', [ResidentChangePasswordController::class, 'update'])
+    ->middleware(['resident.chatbot', 'throttle:6,1'])
+    ->name('chatbot.password.change.update');
 
 Route::get('/chatbot/main', [ChatbotMainController::class, 'show'])->middleware(['resident.chatbot', 'auth.nocache'])->name('chatbot.main');
 
@@ -209,34 +209,10 @@ Route::get('/staff/duplicate-check', \App\Http\Controllers\StaffDuplicateCheckCo
     ])->name('staff.duplicate-check');
 
 /*
- | Health-worker email verification. Guest step reached only after the correct password for an account whose
- | email is still pending; no authenticated session exists until verification succeeds.
- */
-Route::get('/staff/verify-email', [
-    \App\Http\Controllers\Auth\StaffEmailVerificationController::class,
-    'show',
-])->middleware('auth.nocache')->name('staff.email-verification.show');
-
-Route::post('/staff/verify-email', [
-    \App\Http\Controllers\Auth\StaffEmailVerificationController::class,
-    'verify',
-])->middleware('throttle:lmlinga-staff-email-otp-verify')->name('staff.email-verification.verify');
-
-Route::post('/staff/verify-email/resend', [
-    \App\Http\Controllers\Auth\StaffEmailVerificationController::class,
-    'resend',
-])->middleware('throttle:lmlinga-staff-email-otp-send')->name('staff.email-verification.resend');
-
-Route::post('/staff/verify-email/cancel', [
-    \App\Http\Controllers\Auth\StaffEmailVerificationController::class,
-    'cancel',
-])->name('staff.email-verification.cancel');
-
-/*
- | Voluntary staff password change — authenticated staff only.
- | REF-24: password changes stay voluntary for every account EXCEPT one still holding an admin-issued
- | temporary password (users.temp_password_issued_at set: new account or admin reset). Those are handled by
- | the first-login code + new-password step; EnsurePasswordIsCurrent is the narrowed safety net for them.
+ | Staff password change — authenticated staff only.
+ | Password changes stay voluntary for every account EXCEPT one still holding a system-issued temporary
+ | password (temp_password_issued_at set: new account or admin-sent new temporary password). Those sessions
+ | are limited to this page by EnsurePasswordIsCurrent until the password is replaced.
  */
 Route::middleware(['auth', 'staff.account-usable'])->group(function () {
     Route::get('/change-password', [
@@ -398,6 +374,11 @@ Route::middleware(['auth', 'staff.account-usable', 'staff.password-current', 'ui
             \App\Http\Controllers\Admin\HealthWorkerAccountController::class,
             'deactivate',
         ])->where('id', 'hw-[0-9]+|[0-9]+')->name('user-management.health-workers.deactivate');
+
+        Route::post('/user-management/health-workers/{id}/temporary-password', [
+            \App\Http\Controllers\Admin\HealthWorkerAccountController::class,
+            'sendTemporaryPassword',
+        ])->where('id', 'hw-[0-9]+|[0-9]+')->middleware('throttle:6,1')->name('user-management.health-workers.temp-password');
 
         Route::post('/user-management/health-workers/{id}/activate', [
             \App\Http\Controllers\Admin\HealthWorkerAccountController::class,

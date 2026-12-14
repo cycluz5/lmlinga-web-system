@@ -133,8 +133,8 @@ final class HealthWorkerUiCatalog
             'end_of_appointment' => $ended !== null ? $ended->format('Y-m-d') : '',
             'username' => (string) ($user->username ?? ''),
             'source' => 'database',
-            // Batch 1: account cannot be used until the worker verifies this email.
-            'email_verification_pending' => app(\App\Services\StaffEmailVerificationService::class)->isPending($user),
+            'temp_password_state' => $user->temporaryPasswordState(),
+            'temp_password_expires_at' => $user->temp_password_expires_at?->format('M j, Y g:i A') ?? '',
         ];
     }
 

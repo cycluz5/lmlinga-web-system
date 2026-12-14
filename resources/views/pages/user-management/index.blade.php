@@ -147,7 +147,7 @@
                         :zone="$worker['zone']"
                         :status="$worker['status']"
                         :photo="$worker['photo'] ?? null"
-                        :email-pending="(bool) ($worker['email_verification_pending'] ?? false)"
+                        :temp-password-state="(string) ($worker['temp_password_state'] ?? 'none')"
                     />
                 @endforeach
             </div>

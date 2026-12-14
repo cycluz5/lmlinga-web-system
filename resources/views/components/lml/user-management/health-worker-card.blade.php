@@ -11,7 +11,7 @@
     'zone' => '',
     'status' => '',
     'photo' => null,
-    'emailPending' => false,
+    'tempPasswordState' => 'none',
 ])
 
 @php
@@ -211,10 +211,10 @@
                 {{ $statusLabel }}
             </dd>
         </div>
-        @if ($emailPending)
-            <div class="lml-hw-card__row" data-hw-email-pending>
-                <dt>Email</dt>
-                <dd class="lml-hw-card__status lml-hw-card__status--inactive">Pending verification</dd>
+        @if ($tempPasswordState === 'pending' || $tempPasswordState === 'expired')
+            <div class="lml-hw-card__row" data-hw-temp-password-state="{{ $tempPasswordState }}">
+                <dt>Password</dt>
+                <dd class="lml-hw-card__status lml-hw-card__status--inactive">{{ $tempPasswordState === 'expired' ? 'Temporary password expired' : 'Temporary password pending' }}</dd>
             </div>
         @endif
     </dl>

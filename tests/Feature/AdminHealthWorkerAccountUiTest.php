@@ -53,8 +53,8 @@ class AdminHealthWorkerAccountUiTest extends TestCase
             ->getContent();
 
         $this->assertStringContainsString('Create Account', $html);
-        $this->assertStringContainsString('Temporary Password', $html);
-        $this->assertStringContainsString('Confirm Password', $html);
+        $this->assertStringContainsString('A temporary password will be generated and emailed to the worker. It expires in 24 hours.', $html);
+        $this->assertStringNotContainsString('Confirm Password', $html);
         $this->assertStringContainsString('Back to Manage Health Workers', $html);
         $this->assertStringContainsString('data-lml-hw-create', $html);
         $this->assertStringContainsString('lml-sidebar__link--active', $html);

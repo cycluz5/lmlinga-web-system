@@ -7,8 +7,8 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
 /**
- * Health-worker account credentials (new account or admin password reset).
- * Carries the admin-issued temporary password. Passed only into the view; this mailable is not queued.
+ * Health-worker account credentials (new account or admin-sent new temporary password).
+ * Carries the system-generated temporary password. Passed only into the view; this mailable is not queued.
  */
 class StaffAccountCredentialsMail extends Mailable
 {
@@ -19,14 +19,14 @@ class StaffAccountCredentialsMail extends Mailable
         private readonly string $temporaryPassword,
         private readonly string $loginUrl,
         private readonly bool $isReset = false,
-        private readonly int $expiryMinutes = 5,
+        private readonly int $expiryHours = 24,
     ) {}
 
     public function envelope(): Envelope
     {
         return new Envelope(
             subject: $this->isReset
-                ? 'LMLinga Health Worker Account Password Reset'
+                ? 'LMLinga Health Worker Account Temporary Password'
                 : 'Your LMLinga Health Worker Account',
         );
     }
@@ -42,7 +42,7 @@ class StaffAccountCredentialsMail extends Mailable
                 'temporaryPassword' => $this->temporaryPassword,
                 'loginUrl' => $this->loginUrl,
                 'isReset' => $this->isReset,
-                'expiryMinutes' => $this->expiryMinutes,
+                'expiryHours' => $this->expiryHours,
             ],
         );
     }

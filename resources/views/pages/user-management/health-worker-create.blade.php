@@ -46,7 +46,7 @@
                         Create Account
                     </h1>
                     <p class="lml-hw-wizard__subtitle">
-                        Assign a Health Worker account and a temporary password. The login details are emailed to the worker. On first login the worker confirms with a code sent to that email and sets a new password.
+                        Assign a Health Worker account. A temporary password is generated and emailed to the worker, who must set a new password at first login.
                     </p>
                 </div>
             </header>
@@ -114,66 +114,11 @@
                         <x-lml.select-input id="hw_status" name="status" :options="$statusOptions" :selected="old('status', 'Active')" :required="true" data-hw-create-field="status" />
                         <div class="lml-form-error" id="hw_status-error" hidden data-hw-create-error="status"></div>
                     </x-lml.form-group>
-                    <x-lml.form-group
-                        label="Temporary Password"
-                        name="hw_password"
-                        for="hw_password"
-                        :required="true"
-                        help="Use at least 8 characters with letters, numbers, and a symbol. The worker must replace this on first login."
-                        class="lml-hw-wizard__field"
-                    >
-                        <x-lml.password-input
-                            id="hw_password"
-                            name="password"
-                            :required="true"
-                            placeholder="Assign or generate a temporary password"
-                            autocomplete="new-password"
-                            data-hw-create-field="password"
-                            data-password-strength-input
-                        />
-                        <div
-                            class="lml-password-strength"
-                            data-password-strength
-                            aria-live="polite"
-                            hidden
-                        >
-                            <span class="lml-password-strength__label">Password strength:</span>
-                            <span class="lml-password-strength__value" data-password-strength-value>Weak</span>
-                        </div>
-                        <p class="lml-password-strength__hint mb-0">
-                            Use at least 8 characters with letters, numbers, and a symbol.
-                        </p>
-                        <div class="lml-form-error" id="hw_password-error" hidden data-hw-create-error="password"></div>
-                    </x-lml.form-group>
-                    <x-lml.form-group
-                        label="Confirm Password"
-                        name="hw_password_confirmation"
-                        for="hw_password_confirmation"
-                        :required="true"
-                        class="lml-hw-wizard__field"
-                    >
-                        <x-lml.password-input
-                            id="hw_password_confirmation"
-                            name="password_confirmation"
-                            :required="true"
-                            placeholder="Confirm temporary password"
-                            autocomplete="new-password"
-                            data-hw-create-field="password_confirmation"
-                        />
-                        <div class="lml-form-error" id="hw_password_confirmation-error" hidden data-hw-create-error="password_confirmation"></div>
-                    </x-lml.form-group>
                 </div>
 
-                <div class="lml-hw-create__generate">
-                    <button
-                        type="button"
-                        class="lml-hw-wizard__btn lml-hw-wizard__btn--cancel lml-focus-ring"
-                        data-hw-create-generate
-                    >
-                        Generate temporary password
-                    </button>
-                    <p class="lml-hw-create__generate-hint" role="status" data-hw-create-generate-status></p>
-                </div>
+                <p class="lml-hw-create__generate-hint" data-hw-create-temp-note>
+                    A temporary password will be generated and emailed to the worker. It expires in {{ \App\Support\TemporaryPassword::expiryHours() }} {{ \Illuminate\Support\Str::plural('hour', \App\Support\TemporaryPassword::expiryHours()) }}.
+                </p>
 
                 <div class="lml-hw-wizard__actions">
                     <a

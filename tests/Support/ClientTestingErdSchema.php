@@ -90,6 +90,9 @@ final class ClientTestingErdSchema
             $table->string('zone_purok', 20)->nullable();
             $table->string('email', 150)->unique();
             $table->string('password', 255);
+            $table->boolean('must_change_password')->nullable()->default(false);
+            $table->timestamp('temp_password_issued_at')->nullable();
+            $table->timestamp('temp_password_expires_at')->nullable();
             $table->timestamps();
         });
     }
@@ -143,6 +146,7 @@ final class ClientTestingErdSchema
             $table->string('status')->default('Active');
             $table->boolean('must_change_password')->default(false);
             $table->timestamp('temp_password_issued_at')->nullable();
+            $table->timestamp('temp_password_expires_at')->nullable();
             $table->string('photo_path')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamp('email_verified_at')->nullable();

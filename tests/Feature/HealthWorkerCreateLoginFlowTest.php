@@ -2,13 +2,13 @@
 
 namespace Tests\Feature;
 
-use App\Mail\StaffEmailVerificationOtpMail;
+use App\Mail\StaffAccountCredentialsMail;
 use App\Models\User;
 use App\Models\WorkerAppointment;
 use App\Support\DemoStaffLogin;
 use App\Support\StaffAccountStatus;
 use App\Support\StaffRole;
-use App\Support\UserManagementErdMode;
+use App\Support\StrongPassword;
 use App\Support\UiRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -43,7 +43,22 @@ class HealthWorkerCreateLoginFlowTest extends TestCase
         return $admin->fresh(['currentAppointment']);
     }
 
-    public function test_admin_create_worker_persists_user_and_appointment_then_worker_can_login(): void
+    private function mailedPassword(string $email): string
+    {
+        $password = null;
+        Mail::assertSent(StaffAccountCredentialsMail::class, function (StaffAccountCredentialsMail $mail) use (&$password, $email): bool {
+            if (! $mail->hasTo($email)) {
+                return false;
+            }
+            $password = $mail->content()->with['temporaryPassword'];
+
+            return true;
+        });
+
+        return (string) $password;
+    }
+
+    public function test_admin_create_worker_emails_a_generated_password_and_worker_must_replace_it(): void
     {
         Mail::fake();
         $admin = $this->seedAdmin();
@@ -55,6 +70,7 @@ class HealthWorkerCreateLoginFlowTest extends TestCase
 
         $this->assertAuthenticatedAs($admin);
 
+        // No password (or confirmation) is typed by the admin any more.
         $this->post(route('user-management.health-workers.store'), [
             'first_name' => 'Created',
             'middle_name' => 'Flow',
@@ -64,58 +80,62 @@ class HealthWorkerCreateLoginFlowTest extends TestCase
             'mobile' => '09171234567',
             'role' => 'BHW',
             'status' => StaffAccountStatus::ACTIVE,
-            'password' => 'WorkerFlow!9',
-            'password_confirmation' => 'WorkerFlow!9',
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
         $worker = User::query()->where('email', 'created.flow@example.test')->firstOrFail();
         $this->assertSame('Created', $worker->first_name);
-        $this->assertSame('Flow', $worker->middle_name);
-        $this->assertSame('Worker', $worker->last_name);
-        if (UserManagementErdMode::isActive()) {
-            $this->assertSame('created.flow', $worker->username);
-        }
         $this->assertSame(StaffAccountStatus::ACTIVE, $worker->status);
         $this->assertSame($admin->id, $worker->created_by);
-        $this->assertTrue(Hash::check('WorkerFlow!9', (string) $worker->password));
+        $this->assertTrue($worker->must_change_password);
+        $this->assertNotNull($worker->temp_password_issued_at);
+        $this->assertNotNull($worker->temp_password_expires_at);
+        $this->assertEqualsWithDelta(24 * 3600, $worker->temp_password_expires_at->getTimestamp() - $worker->temp_password_issued_at->getTimestamp(), 5);
 
-        $appointment = WorkerAppointment::query()
-            ->where('user_id', $worker->id)
-            ->latest('appointment_id')
-            ->first();
-
+        $appointment = WorkerAppointment::query()->where('user_id', $worker->id)->latest('appointment_id')->first();
         $this->assertNotNull($appointment);
         $this->assertSame(StaffRole::BHW, StaffRole::normalize($appointment->role));
 
+        $temporary = $this->mailedPassword('created.flow@example.test');
+        $this->assertTrue(StrongPassword::meetsRequirements($temporary));
+        $this->assertNotSame($temporary, (string) $worker->password, 'stored hashed, not in clear text');
+        $this->assertTrue(Hash::check($temporary, (string) $worker->password));
+
         $this->post(route('logout'))->assertRedirect(route('login'));
         $this->assertFalse(Auth::check());
 
-        // Batch 1: the first sign-in proves email ownership with a 6-digit code before any session exists.
+        // First login creates the session, but every app route sends the worker to the change-password page.
         $this->post(route('login.store'), [
             'email' => 'created.flow@example.test',
-            'password' => 'WorkerFlow!9',
-        ])->assertRedirect(route('staff.email-verification.show'));
-        $this->assertFalse(Auth::check());
+            'password' => $temporary,
+        ])->assertRedirect(route('dashboard'));
+        $this->assertAuthenticatedAs($worker->fresh());
+        $this->get(route('dashboard'))->assertRedirect(route('password.change.required'));
+        $this->get(route('password.change.required'))->assertOk();
 
-        $code = null;
-        Mail::assertSent(StaffEmailVerificationOtpMail::class, function (StaffEmailVerificationOtpMail $mail) use (&$code): bool {
-            $code = $mail->content()->with['otpCode'];
+        // The new password must differ from the temporary one.
+        $this->post(route('password.change.store'), [
+            'new_password' => $temporary,
+            'new_password_confirmation' => $temporary,
+        ])->assertSessionHasErrors('new_password');
+        $this->get(route('dashboard'))->assertRedirect(route('password.change.required'));
 
-            return $mail->hasTo('created.flow@example.test');
-        });
-        // First login: the code and a new password (replacing the temporary one) are entered together.
-        $this->post(route('staff.email-verification.verify'), [
-            'otp' => $code,
+        $this->post(route('password.change.store'), [
             'new_password' => 'WorkerOwn!77',
             'new_password_confirmation' => 'WorkerOwn!77',
-        ])->assertRedirect(route('dashboard'));
+        ])->assertRedirect(route('profile.show'));
+
         $worker = $worker->fresh();
-        $this->assertAuthenticatedAs($worker);
+        $this->assertFalse($worker->must_change_password);
+        $this->assertNull($worker->temp_password_issued_at);
+        $this->assertNull($worker->temp_password_expires_at);
+
+        $this->get(route('dashboard'))->assertOk()->assertSee('Created Flow Worker', false);
         $this->post(route('logout'))->assertRedirect(route('login'));
 
+        // The temporary password is gone; the chosen one works and opens the dashboard.
         $this->post(route('login.store'), [
             'email' => 'created.flow@example.test',
-            'password' => 'WorkerFlow!9',
+            'password' => $temporary,
         ])->assertSessionHasErrors('email');
         $this->assertFalse(Auth::check());
 
@@ -127,27 +147,23 @@ class HealthWorkerCreateLoginFlowTest extends TestCase
         $this->assertAuthenticatedAs($worker);
         $this->assertSame(StaffRole::BHW, session(UiRole::SESSION_KEY));
         $this->assertTrue(session(DemoStaffLogin::SESSION_LOGIN_ESTABLISHED));
-
-        $this->get(route('dashboard'))->assertOk()->assertSee('Created Flow Worker', false);
-
-        $this->post(route('password.change.store'), [
-            'new_password' => 'WorkerFlow!9',
-            'new_password_confirmation' => 'WorkerFlow!9',
-        ])->assertRedirect(route('profile.show'));
-
-        $dashboard = $this->get(route('dashboard'));
-        $dashboard->assertSee('Created Flow Worker', false);
+        $this->get(route('dashboard'))->assertOk();
 
         $this->post(route('logout'))->assertRedirect(route('login'));
-
         $this->post(route('login.store'), [
             'email' => 'maria.admin.flow@example.test',
             'password' => 'AdminFlow!1',
         ])->assertRedirect(route('dashboard'));
-
         $this->assertAuthenticatedAs($admin);
-        $dashboard = $this->get(route('dashboard'));
-        $dashboard->assertSee('Maria Lopez Santos', false);
-        $dashboard->assertDontSee('Created Flow Worker', false);
+        $this->get(route('dashboard'))->assertOk()->assertSee('Maria Lopez Santos', false);
+    }
+
+    public function test_no_staff_email_verification_routes_remain(): void
+    {
+        foreach (\Illuminate\Support\Facades\Route::getRoutes() as $route) {
+            $this->assertStringStartsNotWith('staff.email-verification.', (string) $route->getName());
+        }
+
+        $this->get('/staff/verify-email')->assertNotFound();
     }
 }

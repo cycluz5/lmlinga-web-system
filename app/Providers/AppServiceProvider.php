@@ -82,48 +82,11 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('lmlinga-duplicate-check', static fn (Request $request): Limit => Limit::perMinute(60)
             ->by('duplicate-check|'.($request->user()?->getAuthIdentifier() ?? $request->ip())));
 
-        // Staff email verification (guest step after a correct password). Keyed by IP and the pending account
-        // bound to this browser session, so one account cannot exhaust another's limit.
-        $staffOtpKey = static function (Request $request): string {
-            $binding = $request->hasSession()
-                ? $request->session()->get(\App\Services\StaffEmailVerificationService::SESSION_KEY)
-                : null;
-            $userId = is_array($binding) ? (string) ($binding['user_id'] ?? '') : '';
-
-            return 'staff-email-otp|'.$request->ip().'|'.$userId;
-        };
-
-        RateLimiter::for('lmlinga-staff-email-otp-send', static fn (Request $request): Limit => Limit::perMinutes(
-            10,
-            max(1, (int) config('lmlinga.staff_email_verification.send_per_10_minutes', 5))
-        )->by($staffOtpKey($request)));
-
-        RateLimiter::for('lmlinga-staff-email-otp-verify', static fn (Request $request): Limit => Limit::perMinutes(
-            10,
-            max(1, (int) config('lmlinga.staff_email_verification.verify_per_10_minutes', 10))
-        )->by($staffOtpKey($request)));
-
-        // Resident registration OTP: keyed by IP + pending email (session-bound, or the submitted email on the form POST).
-        $residentOtpKey = static function (Request $request): string {
-            $binding = $request->hasSession()
-                ? $request->session()->get(\App\Services\ResidentRegistrationOtpService::SESSION_KEY)
-                : null;
-            $email = is_array($binding)
-                ? (string) ($binding['email'] ?? '')
-                : strtolower(trim((string) $request->input('email', '')));
-
-            return 'resident-register-otp|'.$request->ip().'|'.$email;
-        };
-
+        // Resident registration emails a temporary password: throttle per IP + submitted email (mail bombing).
         RateLimiter::for('lmlinga-resident-register-otp-send', static fn (Request $request): Limit => Limit::perMinutes(
             10,
-            max(1, (int) config('lmlinga.resident_registration_otp.send_per_10_minutes', 5))
-        )->by($residentOtpKey($request)));
-
-        RateLimiter::for('lmlinga-resident-register-otp-verify', static fn (Request $request): Limit => Limit::perMinutes(
-            10,
-            max(1, (int) config('lmlinga.resident_registration_otp.verify_per_10_minutes', 10))
-        )->by($residentOtpKey($request)));
+            max(1, (int) config('lmlinga.resident_registration.send_per_10_minutes', 5))
+        )->by('resident-register|'.$request->ip().'|'.strtolower(trim((string) $request->input('email', '')))));
 
         if ($this->app->runningInConsole()) {
             $this->prependMysqlClientToPath();

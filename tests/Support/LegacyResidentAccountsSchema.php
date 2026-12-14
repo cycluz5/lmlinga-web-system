@@ -31,6 +31,9 @@ final class LegacyResidentAccountsSchema
             $table->string('zone', 20);
             $table->string('email', 150)->unique();
             $table->string('password', 255);
+            $table->boolean('must_change_password')->nullable()->default(false);
+            $table->timestamp('temp_password_issued_at')->nullable();
+            $table->timestamp('temp_password_expires_at')->nullable();
             $table->timestamps();
         });
     }

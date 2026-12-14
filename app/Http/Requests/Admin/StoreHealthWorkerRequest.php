@@ -49,7 +49,6 @@ class StoreHealthWorkerRequest extends FormRequest
             'mobile' => ['required', 'string', 'max:20', new PhilippineMobileNumber],
             'role' => ['required', 'string', Rule::in(['BHW', 'BNS', 'BSPO', 'Admin', 'Linguist', ...StaffRole::ALL])],
             'status' => ['required', 'string', Rule::in(StaffAccountStatus::ALL)],
-            'password' => StrongPassword::laravelRules(),
         ];
 
         if (UserManagementErdMode::isActive()) {
