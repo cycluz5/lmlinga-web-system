@@ -122,7 +122,7 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
         $this->put(route('household-profiling.update', ['householdNo' => 'HH-810']), $this->validHouseholdPayload([
             'zone' => 'Zone 5',
             'accomplished_by' => 'After Edit',
-            'household_no' => '999',
+            'household_no' => 'HH-810',
         ]))
             ->assertRedirect(route('household-profiling.view', ['householdNo' => 'HH-810']));
 
@@ -339,7 +339,7 @@ class HouseholdProfilingPersistencePhase2ATest extends TestCase
             ->assertOk()
             ->assertSee('Edit Household', false)
             ->assertSee('HH-850', false)
-            ->assertSee('Household number cannot be changed', false);
+            ->assertSee('Correct the number if it was entered wrongly', false);
 
         $this->get(route('household-profiling.edit', ['householdNo' => 'HH-151']))
             ->assertOk()

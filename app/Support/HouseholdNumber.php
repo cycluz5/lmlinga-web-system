@@ -68,6 +68,37 @@ final class HouseholdNumber
     }
 
     /**
+     * Rules for correcting an existing household's number (online edit only).
+     * Optional; an unchanged stored value (including legacy HH-n) is accepted as is.
+     *
+     * @return list<mixed>
+     */
+    public static function updateRules(Household $household): array
+    {
+        $current = (string) $household->household_no;
+
+        return [
+            'sometimes',
+            'required',
+            'string',
+            function (string $attribute, mixed $value, \Closure $fail) use ($current): void {
+                $value = self::normalizeSubmitted($value);
+
+                if ($value === $current) {
+                    return;
+                }
+
+                if (strtoupper($value) === NonResidentFamilyPlanningService::SENTINEL_HOUSEHOLD_NO
+                    || preg_match(self::DIGITS_PATTERN, $value) !== 1
+                ) {
+                    $fail(self::FORMAT_MESSAGE);
+                }
+            },
+            Rule::unique('households', 'household_no')->ignore($household->getKey(), $household->getKeyName()),
+        ];
+    }
+
+    /**
      * @return array<string, string>
      */
     public static function validationMessages(): array
@@ -82,17 +113,22 @@ final class HouseholdNumber
     /**
      * Exact match, or the same digits already stored as HH-{digits}.
      */
-    public static function isOccupied(string $digits): bool
+    public static function isOccupied(string $digits, mixed $exceptKey = null): bool
     {
         if (preg_match(self::DIGITS_PATTERN, $digits) !== 1) {
             return false;
         }
 
-        return Household::query()
+        $query = Household::query()
             ->where(function ($query) use ($digits): void {
                 $query->where('household_no', $digits)
                     ->orWhereRaw('UPPER(household_no) = ?', ['HH-'.$digits]);
-            })
-            ->exists();
+            });
+
+        if ($exceptKey !== null) {
+            $query->whereKeyNot($exceptKey);
+        }
+
+        return $query->exists();
     }
 }

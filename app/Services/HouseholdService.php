@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Models\Household;
 use App\Models\Resident;
 use App\Support\HouseholdNumber;
+use App\Support\HouseholdNumberAlias;
+use App\Support\NonResidentFamilyPlanningService;
 use App\Support\HouseholdProfilingPresenter;
 use App\Support\HouseholdProfilingWriteGuard;
 use App\Support\HouseholdShellWriteAdapter;
@@ -247,10 +249,13 @@ final class HouseholdService
 
         return DB::transaction(function () use ($payload, $householdNo): Household {
             try {
-                return Household::query()->create([
+                $created = Household::query()->create([
                     ...$payload,
                     'household_no' => $householdNo,
                 ]);
+                HouseholdNumberAlias::forget($householdNo);
+
+                return $created;
             } catch (QueryException $e) {
                 if ($this->isUniqueConstraintViolation($e)) {
                     throw ValidationException::withMessages([
@@ -321,16 +326,82 @@ final class HouseholdService
             unset($payload['latitude'], $payload['longitude']);
         }
 
-        return DB::transaction(function () use ($household, $payload): Household {
-            $locked = Household::query()->whereKey($household->id)->lockForUpdate()->firstOrFail();
+        $newNumber = array_key_exists('household_no', $validated)
+            ? HouseholdNumber::normalizeSubmitted($validated['household_no'])
+            : null;
+
+        return DB::transaction(function () use ($household, $payload, $newNumber): Household {
+            $locked = Household::query()->whereKey($household->getKey())->lockForUpdate()->firstOrFail();
 
             unset($payload['household_no'], $payload['id'], $payload['household_id']);
 
+            $oldNumber = (string) $locked->household_no;
+            $renaming = $newNumber !== null && $newNumber !== $oldNumber;
+
+            if ($renaming) {
+                $this->assertNumberCanBeCorrected($locked, $newNumber);
+                $payload['household_no'] = $newNumber;
+            }
+
             $locked->fill($payload);
-            $locked->save();
+
+            try {
+                $locked->save();
+            } catch (QueryException $e) {
+                if ($renaming && $this->isUniqueConstraintViolation($e)) {
+                    throw ValidationException::withMessages([
+                        'household_no' => HouseholdNumber::DUPLICATE_MESSAGE,
+                    ]);
+                }
+
+                throw $e;
+            }
+
+            if ($renaming) {
+                HouseholdNumberAlias::recordRename($locked->getKey(), $oldNumber, $newNumber);
+                $this->syncRenamedNumberCopies($oldNumber, $newNumber);
+            }
 
             return $locked->fresh() ?? $locked;
         });
+    }
+
+    private function assertNumberCanBeCorrected(Household $locked, string $newNumber): void
+    {
+        if (NonResidentFamilyPlanningService::isSentinelHouseholdNo($locked->household_no)
+            || NonResidentFamilyPlanningService::isSentinelHouseholdNo($newNumber)
+            || preg_match(HouseholdNumber::DIGITS_PATTERN, $newNumber) !== 1
+        ) {
+            throw ValidationException::withMessages([
+                'household_no' => HouseholdNumber::FORMAT_MESSAGE,
+            ]);
+        }
+
+        if (HouseholdNumber::isOccupied($newNumber, $locked->getKey())) {
+            throw ValidationException::withMessages([
+                'household_no' => HouseholdNumber::DUPLICATE_MESSAGE,
+            ]);
+        }
+    }
+
+    /**
+     * Text copies of the number in legacy-layout tables. Not touched: record_requests
+     * (what the resident typed), hashed offline payloads, member ids, stored file paths.
+     */
+    private function syncRenamedNumberCopies(string $oldNumber, string $newNumber): void
+    {
+        foreach (['death_requests', 'resident_statuses', 'offline_sync_receipts'] as $table) {
+            if (! Schema::hasTable($table) || ! Schema::hasColumn($table, 'household_no')) {
+                continue;
+            }
+
+            $values = ['household_no' => $newNumber];
+            if ($table === 'death_requests' && Schema::hasColumn($table, 'household_display_no')) {
+                $values['household_display_no'] = HouseholdNumber::forDisplay($newNumber);
+            }
+
+            DB::table($table)->where('household_no', $oldNumber)->update($values);
+        }
     }
 
     /**

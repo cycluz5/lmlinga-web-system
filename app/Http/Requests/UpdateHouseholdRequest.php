@@ -2,6 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Household;
+use App\Support\DemoCatalog;
+use App\Support\HouseholdNumber;
+use App\Support\NonResidentFamilyPlanningService;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -14,9 +18,45 @@ class UpdateHouseholdRequest extends FormRequest
         return true;
     }
 
+    private ?Household $correctable = null;
+
+    private bool $correctableResolved = false;
+
+    /**
+     * The household whose number may be corrected: only on the online edit route
+     * (route {householdNo}); offline queue payloads have no route, so no correction.
+     * The Non-Resident placeholder household is never editable.
+     */
+    private function correctableHousehold(): ?Household
+    {
+        if ($this->correctableResolved) {
+            return $this->correctable;
+        }
+
+        $this->correctableResolved = true;
+        $routeNo = $this->route('householdNo');
+
+        if (! is_string($routeNo) || $routeNo === '') {
+            return null;
+        }
+
+        $household = Household::query()
+            ->where('household_no', DemoCatalog::normalizeHouseholdNo($routeNo))
+            ->first();
+
+        if ($household === null || NonResidentFamilyPlanningService::isSentinelHouseholdNo($household->household_no)) {
+            return null;
+        }
+
+        return $this->correctable = $household;
+    }
+
     protected function prepareForValidation(): void
     {
-        $this->prepareHouseholdShellForValidation();
+        $this->prepareHouseholdShellForValidation(
+            allowHouseholdNo: $this->correctableHousehold() !== null,
+            householdNoOnlyIfSubmitted: true,
+        );
     }
 
     /**
@@ -24,7 +64,15 @@ class UpdateHouseholdRequest extends FormRequest
      */
     public function rules(): array
     {
-        return $this->householdShellRules();
+        return $this->householdShellRules(correctedHousehold: $this->correctableHousehold());
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return HouseholdNumber::validationMessages();
     }
 
     /**
@@ -34,6 +82,11 @@ class UpdateHouseholdRequest extends FormRequest
     public function withValidator(Validator $validator): void
     {
         $validator->after(function (Validator $validator): void {
+            $household = $this->correctableHousehold();
+            if ($household !== null && $this->exists('household_no')) {
+                $this->afterHouseholdNoAvailability($validator, $household->getKey());
+            }
+
             $hasLatitude = $this->exists('latitude');
             $hasLongitude = $this->exists('longitude');
 

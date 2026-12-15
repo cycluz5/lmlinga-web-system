@@ -79,7 +79,18 @@
                     </span>
                 </div>
 
-                <h3 class="lml-hh-view__section-label">Household Information</h3>
+                <div class="lml-hh-view__amenities-header">
+                    <h3 class="lml-hh-view__section-label lml-hh-view__section-label--amenities">Household Information</h3>
+                    <a
+                        href="{{ route('household-profiling.edit', ['householdNo' => $demoHousehold['householdNo']]) }}"
+                        class="lml-hh-view__details-btn lml-focus-ring"
+                        data-hh-nav="household-edit"
+                        aria-label="Edit household information and household number"
+                    >
+                        <i class="bi bi-pencil-square" aria-hidden="true"></i>
+                        <span>Edit Household</span>
+                    </a>
+                </div>
 
                 <dl class="lml-hh-view__meta">
                     <div class="lml-hh-view__meta-item">

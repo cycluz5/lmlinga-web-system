@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Household;
 use App\Support\DatabaseSchemaGuard;
 use App\Support\HouseholdNumber;
 use App\Support\HouseholdZoneResolver;
@@ -21,7 +22,7 @@ trait ValidatesHouseholdShell
     /**
      * @return array<string, list<mixed>>
      */
-    protected function householdShellRules(bool $includeHouseholdNo = false): array
+    protected function householdShellRules(bool $includeHouseholdNo = false, ?Household $correctedHousehold = null): array
     {
         $guard = app(DatabaseSchemaGuard::class);
         $streetColumnExists = $guard->columnExists('households', 'street');
@@ -43,12 +44,14 @@ trait ValidatesHouseholdShell
 
         if ($includeHouseholdNo) {
             $rules['household_no'] = HouseholdNumber::createRules();
+        } elseif ($correctedHousehold !== null) {
+            $rules['household_no'] = HouseholdNumber::updateRules($correctedHousehold);
         }
 
         return $rules;
     }
 
-    protected function prepareHouseholdShellForValidation(bool $allowHouseholdNo = false): void
+    protected function prepareHouseholdShellForValidation(bool $allowHouseholdNo = false, bool $householdNoOnlyIfSubmitted = false): void
     {
         foreach (['address', 'accomplished_by', 'street'] as $field) {
             $value = $this->input($field);
@@ -70,9 +73,14 @@ trait ValidatesHouseholdShell
             }
         }
 
-        // household_id / id are never writable. household_no is create-only.
+        // household_id / id are never writable. household_no is writable on create
+        // and, when explicitly submitted, on an online update (number correction).
         $this->request->remove('id');
         $this->request->remove('household_id');
+
+        if ($allowHouseholdNo && $householdNoOnlyIfSubmitted && ! $this->exists('household_no')) {
+            return;
+        }
 
         if ($allowHouseholdNo) {
             $this->merge([
@@ -83,7 +91,7 @@ trait ValidatesHouseholdShell
         }
     }
 
-    protected function afterHouseholdNoAvailability(Validator $validator): void
+    protected function afterHouseholdNoAvailability(Validator $validator, mixed $exceptKey = null): void
     {
         if ($validator->errors()->has('household_no')) {
             return;
@@ -94,7 +102,7 @@ trait ValidatesHouseholdShell
             return;
         }
 
-        if (HouseholdNumber::isOccupied($value)) {
+        if (HouseholdNumber::isOccupied($value, $exceptKey)) {
             $validator->errors()->add('household_no', HouseholdNumber::DUPLICATE_MESSAGE);
         }
     }

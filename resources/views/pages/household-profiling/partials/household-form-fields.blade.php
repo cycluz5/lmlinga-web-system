@@ -3,6 +3,7 @@
         $zones = \App\Http\Requests\ValidatesHouseholdShell::zones();
         $showHouseholdNo = $showHouseholdNo ?? false;
         $householdNoEditable = $householdNoEditable ?? false;
+        $lockOtherFields = $lockOtherFields ?? false;
         $schemaGuard = app(\App\Support\DatabaseSchemaGuard::class);
     $streetWritable = $schemaGuard->columnExists('households', 'street');
     $accomplishedByWritable = $schemaGuard->columnExists('households', 'accomplished_by');
@@ -37,6 +38,11 @@
                         pattern="[0-9]{3}"
                         maxlength="3"
                         autocomplete="off"
+                        @if (! empty($householdNoOfflineSkip))
+                            data-offline-skip
+                            data-original-no="{{ $householdNoOriginal ?? '' }}"
+                            data-original-display="{{ \App\Support\HouseholdNumber::forDisplay($householdNoOriginal ?? '') }}"
+                        @endif
                     @else
                         readonly
                         aria-readonly="true"
@@ -84,6 +90,7 @@
                     required
                     aria-required="true"
                     value="{{ $v['street'] ?? '' }}"
+                @if ($lockOtherFields) readonly aria-readonly="true" data-locked @endif
                 >
                 @error('street')
                     <p class="lml-hh-member-form__error" role="alert">{{ $message }}</p>
@@ -104,6 +111,7 @@
                 aria-required="true"
                 max="{{ now()->toDateString() }}"
                 value="{{ $v['date_registered'] ?? '' }}"
+                @if ($lockOtherFields) readonly aria-readonly="true" data-locked @endif
             >
             @error('date_registered')
                 <p class="lml-hh-member-form__error" role="alert">{{ $message }}</p>
@@ -121,6 +129,7 @@
                     placeholder="Name of staff"
                     maxlength="160"
                     value="{{ $v['accomplished_by'] ?? '' }}"
+                @if ($lockOtherFields) readonly aria-readonly="true" data-locked @endif
                 >
                 @error('accomplished_by')
                     <p class="lml-hh-member-form__error" role="alert">{{ $message }}</p>
@@ -139,6 +148,7 @@
                     placeholder="Optional full address"
                     maxlength="255"
                     value="{{ $v['address'] ?? '' }}"
+                @if ($lockOtherFields) readonly aria-readonly="true" data-locked @endif
                 >
                 @error('address')
                     <p class="lml-hh-member-form__error" role="alert">{{ $message }}</p>
@@ -158,6 +168,7 @@
                 min="-90"
                 max="90"
                 value="{{ $v['latitude'] ?? '' }}"
+                @if ($lockOtherFields) readonly aria-readonly="true" data-locked @endif
             >
             @error('latitude')
                 <p class="lml-hh-member-form__error" role="alert">{{ $message }}</p>
@@ -176,6 +187,7 @@
                 min="-180"
                 max="180"
                 value="{{ $v['longitude'] ?? '' }}"
+                @if ($lockOtherFields) readonly aria-readonly="true" data-locked @endif
             >
             @error('longitude')
                 <p class="lml-hh-member-form__error" role="alert">{{ $message }}</p>

@@ -187,7 +187,7 @@ class HouseholdNumberInputTest extends TestCase
         $this->assertNotSame(99999, (int) $household->id);
     }
 
-    public function test_edit_cannot_change_household_no_even_if_posted(): void
+    public function test_edit_can_correct_household_no_and_keeps_primary_key(): void
     {
         $household = Household::factory()->create([
             'household_no' => 'HH-810',
@@ -198,12 +198,26 @@ class HouseholdNumberInputTest extends TestCase
         $this->put(route('household-profiling.update', ['householdNo' => 'HH-810']), $this->validHouseholdPayload([
             'household_no' => '999',
             'zone' => 'Zone 5',
-        ]))->assertRedirect(route('household-profiling.view', ['householdNo' => 'HH-810']));
+        ]))->assertRedirect(route('household-profiling.view', ['householdNo' => '999']));
 
         $household->refresh();
-        $this->assertSame('HH-810', $household->household_no);
+        $this->assertSame('999', $household->household_no);
         $this->assertSame($originalKey, $household->getKey());
         $this->assertSame('Zone 5', $household->zone);
+    }
+
+    public function test_edit_cannot_change_household_id_even_if_posted(): void
+    {
+        $household = Household::factory()->create(['household_no' => 'HH-810']);
+
+        $this->put(route('household-profiling.update', ['householdNo' => 'HH-810']), $this->validHouseholdPayload([
+            'household_no' => 'HH-810',
+            'id' => 99999,
+            'household_id' => 99999,
+        ]))->assertRedirect(route('household-profiling.view', ['householdNo' => 'HH-810']));
+
+        $this->assertSame((int) $household->getKey(), (int) Household::query()->firstOrFail()->getKey());
+        $this->assertNotSame(99999, (int) Household::query()->firstOrFail()->getKey());
     }
 
     public function test_create_redirect_reload_uses_three_digit_route(): void
