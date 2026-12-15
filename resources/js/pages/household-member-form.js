@@ -664,6 +664,57 @@ function initMemberForm(root) {
         }
     }, true);
 
+    // Household edit: ask before saving (and call out a household number change).
+    const saveModal = root.querySelector('[data-hh-save-modal]');
+    if (saveModal && form.hasAttribute('data-hh-save-confirm')) {
+        const numberInput = form.querySelector('#lml-hh-household-no[data-original-no]');
+        const warning = saveModal.querySelector('[data-hh-save-number-warning]');
+        let lastFocus = null;
+
+        const closeSaveModal = () => {
+            saveModal.hidden = true;
+            lastFocus?.focus?.();
+        };
+
+        form.addEventListener('submit', (event) => {
+            if (event.defaultPrevented || form.dataset.hhConfirmed === '1') {
+                return;
+            }
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            const original = numberInput?.dataset.originalNo ?? '';
+            const next = (numberInput?.value ?? '').trim();
+            const changed = Boolean(numberInput) && next !== '' && next !== original;
+            if (warning) {
+                warning.hidden = !changed;
+                saveModal.querySelector('[data-hh-save-old]').textContent = numberInput?.dataset.originalDisplay ?? original;
+                saveModal.querySelector('[data-hh-save-new]').textContent = next;
+            }
+
+            lastFocus = document.activeElement;
+            saveModal.hidden = false;
+            saveModal.querySelector('[data-hh-save-panel]')?.focus();
+        });
+
+        saveModal.querySelectorAll('[data-hh-save-cancel]').forEach((el) => el.addEventListener('click', closeSaveModal));
+        saveModal.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                event.stopPropagation();
+                closeSaveModal();
+            }
+        });
+        saveModal.querySelector('[data-hh-save-confirm-btn]')?.addEventListener('click', () => {
+            form.dataset.hhConfirmed = '1';
+            saveModal.hidden = true;
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit();
+            } else {
+                form.submit();
+            }
+        });
+    }
+
     const requestLeave = (triggerEl) => {
         if (isFormDirty(form, dirtyBaselineHolder.value)) {
             openDiscardDialog(root, triggerEl);

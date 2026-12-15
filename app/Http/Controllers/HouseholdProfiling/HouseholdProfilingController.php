@@ -11,6 +11,7 @@ use App\Support\DatabaseSchemaGuard;
 use App\Support\DemoCatalog;
 use App\Support\EnvironmentalHealthReturnContext;
 use App\Support\HouseholdMemberResolver;
+use App\Support\HouseholdNumber;
 use App\Support\HouseholdProfilingMemberPdf;
 use App\Support\HouseholdProfilingPresenter;
 use App\Support\HouseholdZoneResolver;
@@ -199,7 +200,15 @@ class HouseholdProfilingController extends Controller
         $key = DemoCatalog::normalizeHouseholdNo($householdNo);
         $household = $this->resolver->resolveDbHouseholdOrFail($key);
 
-        $this->households->update($household, $request->validated());
+        $oldNumber = (string) $household->household_no;
+        $updated = $this->households->update($household, $request->validated());
+        $newNumber = (string) $updated->household_no;
+
+        if ($newNumber !== $oldNumber) {
+            return redirect()
+                ->route('household-profiling.view', ['householdNo' => $newNumber])
+                ->with('status', 'Household number corrected to '.HouseholdNumber::forDisplay($newNumber).'.');
+        }
 
         return redirect()
             ->route('household-profiling.view', [

@@ -70,6 +70,23 @@ return Application::configure(basePath: dirname(__DIR__))
             return null;
         });
 
+        // Corrected household number: old GET/HEAD links redirect to the new number; other methods stay 404.
+        $exceptions->render(function (\App\Support\RenamedHouseholdException $e, \Illuminate\Http\Request $request) {
+            $route = $request->route();
+            if (! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
+                return null;
+            }
+
+            if ($route === null || $route->getName() === null) {
+                return null;
+            }
+
+            $url = route($route->getName(), array_merge($route->parameters(), ['householdNo' => $e->newNumber]));
+            $query = $request->getQueryString();
+
+            return redirect($url.($query ? '?'.$query : ''));
+        });
+
         $exceptions->shouldRenderJsonWhen(function (\Illuminate\Http\Request $request): bool {
             return $request->is('offline') || $request->is('offline/*') || $request->expectsJson();
         });

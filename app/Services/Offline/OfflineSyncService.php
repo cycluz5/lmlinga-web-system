@@ -23,6 +23,7 @@ use App\Services\HouseholdService;
 use App\Services\ResidentService;
 use App\Support\DemoHouseholdWaterSupply;
 use App\Support\HealthWorkerUiCatalog;
+use App\Support\HouseholdNumberAlias;
 use App\Support\Offline\OfflineFieldHasher;
 use App\Support\Offline\OfflineInnerRequestValidator;
 use App\Support\Offline\OfflineOperationType;
@@ -567,7 +568,8 @@ final class OfflineSyncService
         if ($household === null) {
             $householdNo = trim((string) ($parentServer['household_no'] ?? ''));
             if ($householdNo !== '') {
-                $household = Household::query()->where('household_no', $householdNo)->first();
+                $household = Household::query()->where('household_no', $householdNo)->first()
+                    ?? HouseholdNumberAlias::householdFor($householdNo);
             }
         }
 

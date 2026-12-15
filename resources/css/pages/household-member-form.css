@@ -528,3 +528,10 @@
         padding: 1.15rem 1.5rem 1.5rem;
     }
 }
+
+/* Read-only fields on the household edit form (only the number and zone can be corrected). */
+.lml-hh-member-form__control[readonly] {
+    background: #f3f4f6;
+    color: #6b7280;
+    cursor: not-allowed;
+}

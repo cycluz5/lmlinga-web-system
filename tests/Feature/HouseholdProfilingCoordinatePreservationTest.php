@@ -59,6 +59,7 @@ class HouseholdProfilingCoordinatePreservationTest extends TestCase
         $this->put(
             route('household-profiling.update', ['householdNo' => 'HH-851']),
             $this->shellPayload([
+                'household_no' => 'HH-851',
                 'zone' => 'Zone 5',
                 'accomplished_by' => 'After',
             ])

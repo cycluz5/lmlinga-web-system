@@ -233,7 +233,7 @@ export function serializeSupportedForm(form) {
             return;
         }
 
-        if (el.readOnly) {
+        if (el.readOnly || el.hasAttribute?.('data-offline-skip')) {
             return;
         }
 

@@ -35,6 +35,10 @@ final class HouseholdMemberResolver
             ->first();
 
         if ($household === null) {
+            if (request()->isMethodSafe()) {
+                $this->redirectIfRenamed($key);
+            }
+
             return null;
         }
 
@@ -52,9 +56,34 @@ final class HouseholdMemberResolver
     {
         $key = DemoCatalog::normalizeHouseholdNo($householdNo);
 
-        return $this->activeHouseholdQuery()
+        $household = $this->activeHouseholdQuery()
             ->where('household_no', $key)
-            ->firstOrFail();
+            ->first();
+
+        if ($household === null) {
+            $this->redirectIfRenamed($key);
+
+            throw (new \Illuminate\Database\Eloquent\ModelNotFoundException)->setModel(Household::class);
+        }
+
+        return $household;
+    }
+
+    /**
+     * An old (corrected) household number resolves to the same household's new number.
+     *
+     * @throws RenamedHouseholdException
+     */
+    private function redirectIfRenamed(string $key): void
+    {
+        $current = HouseholdNumberAlias::householdFor($key);
+
+        if ($current !== null
+            && (string) $current->household_no !== $key
+            && $current->household_no !== NonResidentFamilyPlanningService::SENTINEL_HOUSEHOLD_NO
+        ) {
+            throw new RenamedHouseholdException((string) $current->household_no);
+        }
     }
 
     /**
