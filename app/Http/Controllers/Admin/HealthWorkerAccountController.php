@@ -7,13 +7,16 @@ use App\Http\Requests\Admin\StoreHealthWorkerRequest;
 use App\Http\Requests\Admin\UpdateHealthWorkerRequest;
 use App\Models\User;
 use App\Services\HealthWorkerAccountService;
+use App\Support\AccountDisableReason;
 use App\Support\HealthWorkerUiCatalog;
 use App\Support\Offline\OfflineFieldHasher;
 use App\Support\ResidentAccountUiCatalog;
 use App\Support\TemporaryPassword;
 use App\Support\UserManagementErdMode;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class HealthWorkerAccountController extends Controller
@@ -156,7 +159,7 @@ class HealthWorkerAccountController extends Controller
      * Deactivate TARGET Health Worker login access.
      * Never hard-deletes the staff row. Never logs out or rotates CSRF for the ACTOR Admin.
      */
-    public function deactivate(string $id): RedirectResponse
+    public function deactivate(Request $request, string $id): RedirectResponse
     {
         $actorId = $this->currentActorSessionUserId();
         $target = HealthWorkerUiCatalog::findMutableUser($id);
@@ -169,12 +172,22 @@ class HealthWorkerAccountController extends Controller
                 ]);
         }
 
-        $this->accounts->deactivateAccount($target);
+        $data = $request->validate([
+            'reason' => ['required', 'string', Rule::in(AccountDisableReason::forStaff())],
+        ], [
+            'reason.required' => 'Choose a reason.',
+            'reason.in' => 'Choose a valid reason for deactivating this account.',
+        ]);
+        $reason = $data['reason'];
+
+        $this->accounts->deactivateAccount($target, $reason, $this->accounts->actingAdminId());
         $this->assertActorSessionUnchanged($actorId);
 
         return redirect()
             ->route('user-management.index', ['tab' => 'workers'])
-            ->with('status', 'Account access has been deactivated. Historical records were preserved.');
+            ->with('status', $reason === AccountDisableReason::DECEASED
+                ? 'Account has been marked as deceased and sign-in is disabled. Historical records were preserved.'
+                : 'Account access has been deactivated. Historical records were preserved.');
     }
 
     /**

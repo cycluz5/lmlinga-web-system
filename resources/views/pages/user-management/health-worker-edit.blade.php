@@ -431,7 +431,17 @@
                                 <div class="lml-form-error" id="hw_username-error" hidden data-hw-error="username"></div>
                             </x-lml.form-group>
                             <x-lml.form-group label="Status" name="hw_status" for="hw_status" :required="true" class="lml-hw-wizard__field">
-                                <x-lml.select-input id="hw_status" name="hw_status" :options="$statusOptions" :selected="$worker['status'] ?? null" :required="true" data-hw-field="status" />
+                                @php
+                                    $statusLockedDeceased = ($worker['status'] ?? null) === \App\Support\StaffAccountStatus::INACTIVE
+                                        && ($worker['deactivated_reason'] ?? '') === \App\Support\AccountDisableReason::DECEASED;
+                                @endphp
+                                @if ($statusLockedDeceased)
+                                    <x-lml.select-input id="hw_status" :options="$statusOptions" :selected="\App\Support\StaffAccountStatus::INACTIVE" :disabled="true" data-hw-field="status" />
+                                    <input type="hidden" name="hw_status" value="{{ \App\Support\StaffAccountStatus::INACTIVE }}">
+                                    <p class="lml-form-help" data-hw-status-locked>Inactive — Deceased. Use Activate on the view page to restore.</p>
+                                @else
+                                    <x-lml.select-input id="hw_status" name="hw_status" :options="$statusOptions" :selected="$worker['status'] ?? null" :required="true" data-hw-field="status" />
+                                @endif
                                 <div class="lml-form-error" id="hw_status-error" hidden data-hw-error="status"></div>
                             </x-lml.form-group>
                             <div class="lml-hw-wizard__field" data-hw-temp-password-field>

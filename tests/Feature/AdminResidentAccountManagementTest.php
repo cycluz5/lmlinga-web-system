@@ -144,6 +144,41 @@ class AdminResidentAccountManagementTest extends TestCase
         $this->assertFalse(Hash::check('ShouldIgnore!999', $originalHash));
     }
 
+    public function test_middle_name_cannot_be_emptied_when_editing_a_resident_account(): void
+    {
+        $account = ResidentAccount::factory()->create([
+            'email' => 'needs.middle@example.test',
+            'middle_name' => 'Keep',
+            'zone' => 'Zone 1',
+        ]);
+        $publicId = ResidentAccountUiCatalog::publicId($account->id);
+
+        $this->actingAsAdminSession()
+            ->put(route('user-management.residents.update', ['id' => $publicId]), [
+                'first_name' => 'Same',
+                'middle_name' => '',
+                'last_name' => 'Person',
+                'zone' => 'Zone 1',
+                'email' => 'needs.middle@example.test',
+            ])
+            ->assertSessionHasErrors('middle_name');
+
+        $this->assertSame('Keep', $account->fresh()->middle_name);
+    }
+
+    public function test_edit_form_marks_the_middle_name_as_required(): void
+    {
+        $account = ResidentAccount::factory()->create(['email' => 'form.middle@example.test']);
+        $publicId = ResidentAccountUiCatalog::publicId($account->id);
+
+        $html = $this->actingAsAdminSession()
+            ->get(route('user-management.residents.edit', ['id' => $publicId]))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertMatchesRegularExpression('/<input[^>]*name="middle_name"[^>]*required/s', $html);
+    }
+
     public function test_duplicate_email_is_rejected(): void
     {
         ResidentAccount::factory()->create(['email' => 'taken@example.test']);

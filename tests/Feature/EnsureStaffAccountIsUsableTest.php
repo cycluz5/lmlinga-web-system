@@ -91,7 +91,7 @@ class EnsureStaffAccountIsUsableTest extends TestCase
             UiRole::SESSION_KEY => StaffRole::ADMIN,
             DemoStaffLogin::SESSION_LOGIN_ESTABLISHED => true,
         ]);
-        $this->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]))
+        $this->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]), ['reason' => 'admin'])
             ->assertRedirect(route('user-management.index', ['tab' => 'workers']));
         $this->assertAuthenticatedAs($admin);
 

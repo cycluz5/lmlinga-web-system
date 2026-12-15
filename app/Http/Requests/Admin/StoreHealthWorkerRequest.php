@@ -48,7 +48,6 @@ class StoreHealthWorkerRequest extends FormRequest
             'email' => ['required', 'email', 'max:255', Rule::unique($userTable, 'email'), new DeliverableEmailDomain],
             'mobile' => ['required', 'string', 'max:20', new PhilippineMobileNumber],
             'role' => ['required', 'string', Rule::in(['BHW', 'BNS', 'BSPO', 'Admin', 'Linguist', ...StaffRole::ALL])],
-            'status' => ['required', 'string', Rule::in(StaffAccountStatus::ALL)],
         ];
 
         if (UserManagementErdMode::isActive()) {

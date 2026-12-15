@@ -43,6 +43,11 @@ final class ResidentAuthenticator
             return $failure;
         }
 
+        // A disabled account fails exactly like a wrong password (same message, same lockout count).
+        if ($account->isDisabled()) {
+            return $failure;
+        }
+
         // An expired temporary password fails exactly like a wrong password (same message, same lockout count).
         if ($account->temporaryPasswordExpired()) {
             return $failure;

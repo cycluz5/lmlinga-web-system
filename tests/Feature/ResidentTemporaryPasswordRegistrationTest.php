@@ -51,6 +51,15 @@ class ResidentTemporaryPasswordRegistrationTest extends TestCase
         ], $overrides));
     }
 
+    public function test_registration_requires_a_middle_name(): void
+    {
+        $this->register(['middle_name' => ''])->assertSessionHasErrors('middle_name');
+        $this->register(['middle_name' => '   '])->assertSessionHasErrors('middle_name');
+
+        $this->assertSame(0, ResidentAccount::query()->where('email', self::EMAIL)->count());
+        Mail::assertNothingSent();
+    }
+
     private function mailedPassword(): string
     {
         $password = null;
@@ -213,27 +222,18 @@ class ResidentTemporaryPasswordRegistrationTest extends TestCase
         $url = route('chatbot.password.change.update');
 
         $this->from(route('chatbot.password.change'))->post($url, [
-            'current_password' => $plain,
             'password' => $plain,
             'password_confirmation' => $plain,
         ])->assertSessionHasErrors('password');
 
         $this->post($url, [
-            'current_password' => $plain,
             'password' => 'weak',
             'password_confirmation' => 'weak',
         ])->assertSessionHasErrors('password');
 
-        $this->post($url, [
-            'current_password' => 'WrongTemp!99',
-            'password' => 'BrandNewPassw0rd!',
-            'password_confirmation' => 'BrandNewPassw0rd!',
-        ])->assertSessionHasErrors('current_password');
-
         $this->assertTrue($this->account()->must_change_password);
 
         $this->post($url, [
-            'current_password' => $plain,
             'password' => 'BrandNewPassw0rd!',
             'password_confirmation' => 'BrandNewPassw0rd!',
         ])->assertRedirect(route('chatbot.main'));
@@ -246,6 +246,20 @@ class ResidentTemporaryPasswordRegistrationTest extends TestCase
 
         $this->get(route('chatbot.main'))->assertOk();
         $this->get(route('chatbot.password.change'))->assertRedirect(route('chatbot.main'));
+    }
+
+    public function test_change_page_does_not_ask_for_the_temporary_password_again(): void
+    {
+        $this->register();
+        $plain = $this->mailedPassword();
+        $this->login($plain);
+
+        $html = $this->get(route('chatbot.password.change'))->assertOk()->getContent();
+
+        $this->assertStringNotContainsString('current_password', $html);
+        $this->assertStringNotContainsString('Temporary Password', $html);
+        $this->assertStringContainsString('New Password', $html);
+        $this->assertStringContainsString('Confirm Password', $html);
     }
 
     public function test_expired_temporary_password_cannot_log_in_and_counts_toward_lockout(): void

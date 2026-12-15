@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\TemporaryPassword;
 use App\Support\UserManagementErdMode;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -29,6 +30,10 @@ class ResidentAccount extends Authenticatable
         'must_change_password',
         'temp_password_issued_at',
         'temp_password_expires_at',
+        'disabled_at',
+        'disabled_reason',
+        'disabled_by',
+        'disabled_note',
     ];
 
     /**
@@ -61,7 +66,26 @@ class ResidentAccount extends Authenticatable
             'must_change_password' => 'boolean',
             'temp_password_issued_at' => 'datetime',
             'temp_password_expires_at' => 'datetime',
+            'disabled_at' => 'datetime',
         ];
+    }
+
+    /** True when an admin or the system disabled this account (for example the owner is deceased). */
+    public function isDisabled(): bool
+    {
+        return $this->getAttribute('disabled_at') !== null;
+    }
+
+    /**
+     * Accounts that are not disabled. Safe on schemas that predate the disable columns.
+     *
+     * @param  Builder<ResidentAccount>  $query
+     */
+    public function scopeEnabled(Builder $query): void
+    {
+        if (Schema::hasColumn($this->getTable(), 'disabled_at')) {
+            $query->whereNull($this->qualifyColumn('disabled_at'));
+        }
     }
 
     /** True while the account still has to replace its emailed temporary password. */

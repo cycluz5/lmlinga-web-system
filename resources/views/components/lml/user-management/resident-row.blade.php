@@ -9,10 +9,15 @@
     'lastName' => '',
     'zone' => '',
     'email' => '',
+    'status' => 'Active',
+    'statusLabel' => '',
 ])
 
 @php
     $residentId = $id !== '' ? $id : 'ra-'.uniqid();
+    $isDisabled = $status === 'Disabled';
+    $chipLabel = $statusLabel !== '' ? $statusLabel : ($isDisabled ? 'Disabled' : 'Active');
+    $chipModifier = ! $isDisabled ? 'active' : (str_contains($chipLabel, 'Deceased') ? 'deceased' : 'disabled');
 @endphp
 
 <tr
@@ -25,12 +30,16 @@
     data-resident-last="{{ $lastName }}"
     data-resident-zone="{{ $zone }}"
     data-resident-email="{{ $email }}"
+    data-resident-status="{{ $isDisabled ? 'disabled' : 'active' }}"
 >
     <td class="lml-ra-table__cell lml-ra-table__cell--name" data-label="Name">
         <span class="lml-ra-table__name">{{ $name }}</span>
     </td>
     <td class="lml-ra-table__cell lml-ra-table__cell--zone" data-label="Zone">{{ $zone }}</td>
     <td class="lml-ra-table__cell lml-ra-table__cell--email" data-label="Email Address">{{ $email }}</td>
+    <td class="lml-ra-table__cell lml-ra-table__cell--status" data-label="Status">
+        <span class="lml-ra-status lml-ra-status--{{ $chipModifier }}">{{ $chipLabel }}</span>
+    </td>
     <td class="lml-ra-table__cell lml-ra-table__cell--actions" data-label="Actions">
         <div class="lml-ra-table__actions">
             <a

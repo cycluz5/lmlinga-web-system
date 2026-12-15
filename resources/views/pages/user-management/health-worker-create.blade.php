@@ -15,10 +15,6 @@
         'Admin' => 'Admin',
         'Linguist' => 'Linguist',
     ];
-    $statusOptions = [
-        'Active' => 'Active',
-        'Inactive' => 'Inactive',
-    ];
 @endphp
 
 @section('content')
@@ -109,10 +105,6 @@
                     <x-lml.form-group label="Role" name="hw_role" for="hw_role" :required="true" class="lml-hw-wizard__field">
                         <x-lml.select-input id="hw_role" name="role" placeholder="Select" :options="$roleOptions" :selected="old('role')" :required="true" data-hw-create-field="role" />
                         <div class="lml-form-error" id="hw_role-error" hidden data-hw-create-error="role"></div>
-                    </x-lml.form-group>
-                    <x-lml.form-group label="Account Status" name="hw_status" for="hw_status" :required="true" class="lml-hw-wizard__field">
-                        <x-lml.select-input id="hw_status" name="status" :options="$statusOptions" :selected="old('status', 'Active')" :required="true" data-hw-create-field="status" />
-                        <div class="lml-form-error" id="hw_status-error" hidden data-hw-create-error="status"></div>
                     </x-lml.form-group>
                 </div>
 

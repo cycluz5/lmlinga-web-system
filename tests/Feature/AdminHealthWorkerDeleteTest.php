@@ -11,6 +11,7 @@ use App\Services\HealthWorkerAccountService;
 use App\Support\DemoStaffLogin;
 use App\Support\HealthWorkerUiCatalog;
 use App\Support\LoginAttemptLockout;
+use App\Support\OpaqueId;
 use App\Support\StaffAccountStatus;
 use App\Support\StaffRole;
 use App\Support\UiRole;
@@ -41,7 +42,7 @@ class AdminHealthWorkerDeleteTest extends TestCase
 
         $this->actingAsAdminSession();
         $this->from(route('user-management.index'))
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]), ['reason' => 'admin'])
             ->assertRedirect(route('user-management.index', ['tab' => 'workers']))
             ->assertSessionHas('status');
 
@@ -62,7 +63,7 @@ class AdminHealthWorkerDeleteTest extends TestCase
         $this->assertSame(2, WorkerAppointmentZone::query()->where('appointment_id', $appointmentId)->count());
 
         $this->actingAsAdminSession()
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]), ['reason' => 'admin'])
             ->assertRedirect();
 
         $fresh = $worker->fresh(['currentAppointment']);
@@ -89,13 +90,14 @@ class AdminHealthWorkerDeleteTest extends TestCase
             'email' => 'session.deact@example.test',
             'username' => 'session.deact',
             'password' => 'WorkerPass!123',
+            'temp_password_issued_at' => null,
         ]);
 
         $this->actingAsWorkerSession($worker);
         $this->get(route('dashboard'))->assertOk();
 
         $this->actingAsAdminSession()
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]), ['reason' => 'admin'])
             ->assertRedirect();
 
         $this->actingAsWorkerSession($worker->fresh());
@@ -118,18 +120,18 @@ class AdminHealthWorkerDeleteTest extends TestCase
         $inactive->deactivate();
 
         $this->actingAsAdminSession()
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $peerAdmin->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $peerAdmin->id]), ['reason' => 'admin'])
             ->assertSessionHasErrors('hw_status');
         $this->assertSame(StaffAccountStatus::ACTIVE, StaffAccountStatus::normalize($peerAdmin->fresh()->status));
 
         $this->actingAsAdminSession()
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $admin->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $admin->id]), ['reason' => 'admin'])
             ->assertSessionHasErrors('hw_status');
         $this->assertSame(StaffAccountStatus::ACTIVE, StaffAccountStatus::normalize($admin->fresh()->status));
 
         $before = User::query()->count();
         $this->actingAsAdminSession()
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $inactive->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $inactive->id]), ['reason' => 'admin'])
             ->assertRedirect(route('user-management.index', ['tab' => 'workers']));
         $this->assertSame($before, User::query()->count());
         $this->assertSame(StaffAccountStatus::INACTIVE, StaffAccountStatus::normalize($inactive->fresh()->status));
@@ -277,10 +279,13 @@ class AdminHealthWorkerDeleteTest extends TestCase
             'email' => 'session.delete@example.test',
             'username' => 'session.delete',
             'password' => 'WorkerPass!123',
+            'temp_password_issued_at' => null,
         ]);
 
         $this->actingAsWorkerSession($worker);
         $this->get(route('dashboard'))->assertOk();
+        // Deletion needs a never-used account (temporary password pending).
+        $worker->forceFill(['temp_password_issued_at' => now()])->save();
 
         $this->actingAsAdminSession()
             ->delete(route('user-management.health-workers.destroy', ['id' => (string) $worker->id]))
@@ -335,7 +340,7 @@ class AdminHealthWorkerDeleteTest extends TestCase
         $this->assertSame(['Zone 2', 'Zone 3'], $closed->assignedZoneLabels());
     }
 
-    public function test_deletion_preserves_clinical_authorship_and_does_not_raise_fk_errors(): void
+    public function test_worker_with_authored_records_cannot_be_deleted(): void
     {
         $worker = $this->seedWorker([
             'email' => 'author.delete@example.test',
@@ -356,17 +361,12 @@ class AdminHealthWorkerDeleteTest extends TestCase
 
         $this->actingAsAdminSession()
             ->delete(route('user-management.health-workers.destroy', ['id' => (string) $worker->id]))
-            ->assertRedirect();
+            ->assertSessionHasErrors(['hw_status' => 'This account has been used. Deactivate it instead.']);
 
-        $this->assertTrue(DB::table('users')->where('id', $worker->id)->exists());
+        $this->assertNull(User::queryWithDeleted()->find($worker->id)->deleted_at);
         $this->assertSame(
             $worker->id,
             (int) DB::table('announcements')->where('title', 'Keep authorship')->value('posted_by_user_id')
-        );
-        // posted_by_name is derived from the (archived) poster, so it survives deletion.
-        $this->assertSame(
-            $worker->composeDisplayName(),
-            Announcement::query()->where('title', 'Keep authorship')->firstOrFail()->posted_by_name
         );
     }
 
@@ -432,6 +432,11 @@ class AdminHealthWorkerDeleteTest extends TestCase
             'email' => 'ui.delete@example.test',
             'username' => 'ui.delete',
         ]);
+        $used = $this->seedWorker([
+            'email' => 'ui.used.delete@example.test',
+            'username' => 'ui.used.delete',
+            'temp_password_issued_at' => null,
+        ]);
         $inactive = $this->seedWorker([
             'email' => 'ui.inactive.delete@example.test',
             'username' => 'ui.inactive.delete',
@@ -439,15 +444,16 @@ class AdminHealthWorkerDeleteTest extends TestCase
         $inactive->deactivate();
         $this->actingAsAdminSession();
         $admin = $this->adminUser();
+        $opaque = static fn (int|string $id): string => OpaqueId::forUrl('w', (string) $id);
 
         $index = $this->actingAsAdminSession()
             ->get(route('user-management.index'))
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('data-hw-deactivate-id="'.$worker->id.'"', $index);
+        $this->assertStringContainsString('data-hw-deactivate-id="'.$opaque($worker->id).'"', $index);
         $this->assertStringContainsString('Deactivate Account', $index);
-        $this->assertStringContainsString('data-hw-delete-id="'.$worker->id.'"', $index);
+        $this->assertStringContainsString('data-hw-delete-id="'.$opaque($worker->id).'"', $index);
         $this->assertStringContainsString('Delete Account', $index);
         $this->assertStringContainsString('data-hw-delete-modal', $index);
         $this->assertStringContainsString('data-hw-deactivate-modal', $index);
@@ -458,17 +464,21 @@ class AdminHealthWorkerDeleteTest extends TestCase
         $this->assertStringContainsString('data-hw-action="delete"', $index);
         $this->assertStringContainsString('data-hw-delete-base="'.url('/user-management/health-workers').'"', $index);
         $this->assertStringNotContainsString('data-hw-delete-base="'.url('/user-management/health-workers').'/deactivate"', $index);
-        $this->assertStringNotContainsString('data-hw-deactivate-id="'.$inactive->id.'"', $index);
-        $this->assertStringContainsString('data-hw-delete-id="'.$inactive->id.'"', $index);
-        $this->assertStringNotContainsString('data-hw-delete-id="'.$admin->id.'"', $index);
+        $this->assertStringNotContainsString('data-hw-deactivate-id="'.$opaque($inactive->id).'"', $index);
+        // Delete is only offered for never-used accounts (temporary password still pending).
+        $this->assertStringContainsString('data-hw-delete-id="'.$opaque($inactive->id).'"', $index);
+        $this->assertStringNotContainsString('data-hw-delete-id="'.$opaque($used->id).'"', $index);
+        $this->assertStringNotContainsString('data-hw-delete-id="'.$opaque($admin->id).'"', $index);
         $this->assertStringContainsString('This is different from deactivating', $index);
+        $this->assertStringNotContainsString('Mark as deceased', $index);
 
         $view = $this->actingAsAdminSession()
             ->get(route('user-management.health-workers.view', ['id' => (string) $worker->id]))
             ->assertOk()
             ->getContent();
-        $this->assertStringContainsString('data-hw-deactivate-id="'.$worker->id.'"', $view);
-        $this->assertStringContainsString('data-hw-delete-id="'.$worker->id.'"', $view);
+        $this->assertStringContainsString('data-hw-deactivate-id="'.$opaque($worker->id).'"', $view);
+        $this->assertStringContainsString('data-hw-delete-id="'.$opaque($worker->id).'"', $view);
+        $this->assertStringContainsString('Deactivating blocks sign-in and keeps all records.', $view);
     }
 
     public function test_unauthenticated_delete_redirects_to_login(): void
@@ -548,6 +558,17 @@ class AdminHealthWorkerDeleteTest extends TestCase
             DemoStaffLogin::SESSION_LOGIN_ESTABLISHED => true,
         ]);
 
+        // A worker who authored records is "used": delete is refused and everything stays intact.
+        $rr = $this->delete(route('user-management.health-workers.destroy', ['id' => (string) $worker->getKey()]));
+        $rr->assertSessionHasErrors('hw_status');
+        $this->assertNull(DB::table('user_management')->where('user_id', $worker->getKey())->value('deleted_at'));
+        $this->assertSame(1, (int) DB::table('risk_assessment')->count());
+
+        // Once nothing references the account any more it can be deleted.
+        DB::table('risk_assessment')->delete();
+        DB::table('environmental_sanitation')->delete();
+        DB::table('death_records')->delete();
+
         $beforeUsers = (int) DB::table('user_management')->count();
         $this->delete(route('user-management.health-workers.destroy', ['id' => (string) $worker->getKey()]))
             ->assertRedirect(route('user-management.index', ['tab' => 'workers']));
@@ -563,10 +584,6 @@ class AdminHealthWorkerDeleteTest extends TestCase
         $this->assertNotNull($appointment);
         $this->assertNotNull($appointment->end_of_appointment);
         $this->assertSame(2, WorkerAppointmentZone::query()->where('appointment_id', $appointmentId)->count());
-
-        $this->assertSame($worker->getKey(), (int) DB::table('risk_assessment')->value('user_id'));
-        $this->assertSame($worker->getKey(), (int) DB::table('environmental_sanitation')->value('user_id'));
-        $this->assertSame($worker->getKey(), (int) DB::table('death_records')->value('submitted_by'));
 
         $this->assertNotNull(User::query()->find($peer->getKey()));
         $this->assertNull(DB::table('user_management')->where('user_id', $peer->getKey())->value('deleted_at'));
@@ -652,6 +669,8 @@ class AdminHealthWorkerDeleteTest extends TestCase
             'status' => StaffAccountStatus::ACTIVE,
             'must_change_password' => false,
             'password' => 'WorkerPass!123',
+            // Delete is only allowed for never-used accounts: temporary password still pending.
+            'temp_password_issued_at' => now(),
         ], $userOverrides));
 
         $worker->assignCurrentAppointment(array_merge([
@@ -762,6 +781,7 @@ class AdminHealthWorkerDeleteTest extends TestCase
             'password' => Hash::make($password),
             'status' => 'Active',
             'must_change_password' => false,
+            'temp_password_issued_at' => $role === StaffRole::ADMIN ? null : now(),
             'created_at' => now(),
             'updated_at' => now(),
         ], 'user_id');

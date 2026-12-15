@@ -517,6 +517,11 @@
     color: #dc2626;
 }
 
+.lml-hw-card__status--deceased,
+.lml-hw-card__status--ended {
+    color: #4b5563;
+}
+
 .lml-hw-card__actions {
     display: grid;
     grid-template-columns: 1fr 1fr;

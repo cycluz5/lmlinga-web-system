@@ -146,7 +146,7 @@
                     role="dialog"
                     aria-modal="true"
                     aria-labelledby="lml-dr-approve-title"
-                    aria-describedby="lml-dr-approve-message"
+                    aria-describedby="lml-dr-approve-message lml-dr-approve-account-note"
                     tabindex="-1"
                     data-dr-approve-panel
                 >
@@ -156,6 +156,9 @@
                     <p id="lml-dr-approve-message" class="lml-hr-death-form__dialog-text">
                         Approving will mark {{ $deathRequest->resident_name }}{{ $deathRequest->member_id ? ' ('.$deathRequest->member_id.($deathRequest->resident_sex ? ', '.$deathRequest->resident_sex : '').')' : '' }} as deceased.
                         Historical health records will be retained. Continue?
+                    </p>
+                    <p id="lml-dr-approve-account-note" class="lml-hr-death-form__dialog-text">
+                        If this resident has a chatbot account, it will be disabled automatically.
                     </p>
                     <form
                         method="post"

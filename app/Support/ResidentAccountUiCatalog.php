@@ -96,7 +96,24 @@ final class ResidentAccountUiCatalog
             'zone' => self::resolveZone($account),
             'resident_id' => $account->resident_id,
             'source' => 'database',
+            'status' => $account->isDisabled() ? 'Disabled' : 'Active',
+            'status_label' => self::statusLabel($account),
+            'disabled_reason' => $account->isDisabled() ? ($account->disabled_reason ?: null) : null,
+            'disabled_reason_label' => $account->isDisabled() ? AccountDisableReason::label($account->disabled_reason) : '',
+            'disabled_at' => $account->isDisabled() ? $account->disabled_at?->format('F j, Y') : null,
         ];
+    }
+
+    /** Chip text for the Residents table and view page. */
+    public static function statusLabel(ResidentAccount $account): string
+    {
+        if (! $account->isDisabled()) {
+            return 'Active';
+        }
+
+        return $account->disabled_reason === AccountDisableReason::DECEASED
+            ? 'Disabled — Deceased'
+            : 'Disabled';
     }
 
     public static function resolveZone(ResidentAccount $account): string

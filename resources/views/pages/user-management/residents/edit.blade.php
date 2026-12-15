@@ -66,6 +66,15 @@
                     @csrf
                     @method('PUT')
 
+                    @php
+                        $editDisabled = ($resident['status'] ?? 'Active') === 'Disabled';
+                        $editChip = ! $editDisabled ? 'active' : (($resident['disabled_reason'] ?? '') === 'deceased' ? 'deceased' : 'disabled');
+                    @endphp
+                    <p class="lml-ra-account__meta">
+                        Account status (read-only):
+                        <span class="lml-ra-status lml-ra-status--{{ $editChip }}">{{ $resident['status_label'] ?? 'Active' }}</span>
+                    </p>
+
                     <div class="lml-ra-edit__grid">
                         <x-lml.form-group name="first_name" label="First Name" :required="true">
                             <x-lml.text-input
@@ -76,9 +85,10 @@
                             />
                         </x-lml.form-group>
 
-                        <x-lml.form-group name="middle_name" label="Middle Name">
+                        <x-lml.form-group name="middle_name" label="Middle Name" :required="true">
                             <x-lml.text-input
                                 name="middle_name"
+                                :required="true"
                                 :value="$resident['middle_name'] ?? ''"
                                 autocomplete="additional-name"
                             />

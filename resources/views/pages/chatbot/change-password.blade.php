@@ -44,23 +44,6 @@
                         @csrf
 
                         <x-lml.form-group
-                            label="Temporary Password"
-                            name="current_password"
-                            icon="bi-key-fill"
-                            :required="true"
-                            class="lml-chatbot-reset-password__field"
-                        >
-                            <x-lml.password-input
-                                name="current_password"
-                                id="current_password"
-                                :required="true"
-                                placeholder=""
-                                :toggle="true"
-                                autocomplete="current-password"
-                                class="lml-chatbot-reset-password__control w-100"
-                            />
-                        </x-lml.form-group>
-                        <x-lml.form-group
                             label="New Password"
                             name="password"
                             icon="bi-lock-fill"

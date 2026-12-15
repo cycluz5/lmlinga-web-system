@@ -26,7 +26,7 @@ class ResidentForgotPasswordController extends Controller
 
         $account = $this->findResidentAccountByEmail($validated['email']);
 
-        if ($account !== null) {
+        if ($account !== null && ! $account->isDisabled()) {
             $this->issueResetToken($account);
         }
 

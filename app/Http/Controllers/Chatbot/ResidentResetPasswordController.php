@@ -45,9 +45,9 @@ class ResidentResetPasswordController extends Controller
         ]);
 
         $account = $this->findResidentAccountByEmail($validated['email']);
-        $resetRow = $account === null ? null : $this->findValidReset($account, $validated['token']);
+        $resetRow = $account === null || $account->isDisabled() ? null : $this->findValidReset($account, $validated['token']);
 
-        if ($account === null || $resetRow === null) {
+        if ($account === null || $account->isDisabled() || $resetRow === null) {
             return back()
                 ->withErrors(['email' => self::INVALID_LINK_MESSAGE])
                 ->withInput($request->only('email'));

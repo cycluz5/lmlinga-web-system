@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Scopes\StaffNotDeletedScope;
+use App\Support\AccountDisableReason;
 use App\Support\StaffAccountStatus;
 use App\Support\StaffProfilePhotoStorage;
 use App\Support\StaffRole;
@@ -78,6 +79,7 @@ class User extends Authenticatable
             'must_change_password' => 'boolean',
             'temp_password_issued_at' => 'datetime',
             'temp_password_expires_at' => 'datetime',
+            'deactivated_at' => 'datetime',
         ];
     }
 
@@ -261,14 +263,52 @@ class User extends Authenticatable
         return StaffProfilePhotoStorage::url($this->photo_path);
     }
 
-    public function deactivate(): void
+    /**
+     * Deactivate login access. $reason is an AccountDisableReason value (default: admin decision).
+     * The deactivated_* bookkeeping columns are only written when the table has them.
+     */
+    public function deactivate(?string $reason = null, int|string|null $actorId = null): void
     {
-        $this->forceFill(['status' => StaffAccountStatus::INACTIVE])->save();
+        $attributes = ['status' => StaffAccountStatus::INACTIVE];
+
+        foreach ([
+            'deactivated_at' => now(),
+            'deactivated_reason' => $reason ?? AccountDisableReason::ADMIN,
+            'deactivated_by' => $actorId,
+        ] as $column => $value) {
+            if (Schema::hasColumn($this->getTable(), $column)) {
+                $attributes[$column] = $value;
+            }
+        }
+
+        $this->forceFill($attributes)->save();
     }
 
     public function activate(): void
     {
-        $this->forceFill(['status' => StaffAccountStatus::ACTIVE])->save();
+        $attributes = ['status' => StaffAccountStatus::ACTIVE];
+
+        foreach (['deactivated_at', 'deactivated_reason', 'deactivated_by'] as $column) {
+            if (Schema::hasColumn($this->getTable(), $column)) {
+                $attributes[$column] = null;
+            }
+        }
+
+        $this->forceFill($attributes)->save();
+    }
+
+    /** Machine reason the account was deactivated (AccountDisableReason value), or null. */
+    public function deactivatedReason(): ?string
+    {
+        $reason = $this->getAttribute('deactivated_reason');
+
+        return is_string($reason) && $reason !== '' ? $reason : null;
+    }
+
+    /** True when the account is inactive because its owner is deceased. */
+    public function isDeactivatedAsDeceased(): bool
+    {
+        return ! $this->isActive() && $this->deactivatedReason() === AccountDisableReason::DECEASED;
     }
 
     /**

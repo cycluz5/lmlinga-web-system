@@ -106,6 +106,47 @@ class HealthWorkerTemporaryPasswordTest extends TestCase
         $this->assertStringContainsString('A temporary password will be generated and emailed to the worker. It expires in 24 hours.', $html);
     }
 
+    public function test_create_form_has_no_account_status_field(): void
+    {
+        $this->actingAsStaff(StaffRole::ADMIN, ['email' => 'adm.nostatus@example.test', 'username' => 'adm.nostatus']);
+
+        $html = $this->get(route('user-management.health-workers.create'))->assertOk()->getContent();
+
+        $this->assertStringNotContainsString('Account Status', $html);
+        $this->assertStringNotContainsString('name="status"', $html);
+    }
+
+    public function test_new_account_is_always_created_active_even_if_a_status_is_posted(): void
+    {
+        $this->actingAsStaff(StaffRole::ADMIN, ['email' => 'adm.active@example.test', 'username' => 'adm.active']);
+
+        // No status posted at all: the create request must still succeed.
+        $this->post($this->storeRoute(), [
+            'first_name' => 'Nora',
+            'last_name' => 'Default',
+            'email' => 'nora.default@gmail.com',
+            'username' => 'nora.default',
+            'mobile' => '09172846391',
+            'role' => 'BHW',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        // A crafted request cannot create an inactive account.
+        $this->post($this->storeRoute(), [
+            'first_name' => 'Ivan',
+            'last_name' => 'Crafted',
+            'email' => 'ivan.crafted@gmail.com',
+            'username' => 'ivan.crafted',
+            'mobile' => '09183759204',
+            'role' => 'BHW',
+            'status' => 'Inactive',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        foreach (['nora.default@gmail.com', 'ivan.crafted@gmail.com'] as $email) {
+            $worker = User::query()->where('email', $email)->firstOrFail();
+            $this->assertTrue($worker->isActive(), $email.' must start Active');
+        }
+    }
+
     public function test_credentials_mail_states_expiry_and_has_no_code_text(): void
     {
         $this->actingAsStaff(StaffRole::ADMIN, ['email' => 'adm.mail@example.test', 'username' => 'adm.mail']);

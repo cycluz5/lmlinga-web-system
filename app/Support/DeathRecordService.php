@@ -6,11 +6,20 @@ use App\Models\DeathRequest;
 use App\Models\Resident;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 final class DeathRecordService
 {
+    /**
+     * Ids of the chatbot accounts disabled by the most recent approve() call.
+     *
+     * @var list<int|string>
+     */
+    public array $disabledAccountIds = [];
+
     /**
      * Persist a pending death request for a DB-backed resident.
      *
@@ -248,7 +257,9 @@ final class DeathRecordService
 
         $actor = $this->actor();
 
-        return DB::transaction(function () use ($request, $actor): DeathRequest {
+        $this->disabledAccountIds = [];
+
+        $approved = DB::transaction(function () use ($request, $actor): DeathRequest {
             $key = $request->getKeyName();
             $locked = DeathRequest::query()->lockForUpdate()->where($key, $request->getKey())->firstOrFail();
 
@@ -288,6 +299,34 @@ final class DeathRecordService
 
             return $locked->fresh(['resident.household']) ?? $locked;
         });
+
+        $this->disableChatbotAccounts($approved);
+
+        return $approved;
+    }
+
+    /**
+     * After the approval has committed: disable the deceased resident's chatbot account(s).
+     * An account problem must never undo or fail an approval.
+     */
+    private function disableChatbotAccounts(DeathRequest $approved): void
+    {
+        try {
+            $residentId = (int) ($approved->resident_id ?? 0);
+            if ($residentId <= 0) {
+                return;
+            }
+
+            $actorId = Auth::id();
+            $this->disabledAccountIds = app(ResidentAccountDisabler::class)
+                ->disableForDeceasedResident($residentId, is_numeric($actorId) ? (int) $actorId : null);
+        } catch (\Throwable $e) {
+            $this->disabledAccountIds = [];
+            Log::warning('account.disable_failed', [
+                'resident_id' => $approved->resident_id ?? null,
+                'exception' => $e::class,
+            ]);
+        }
     }
 
     public function reject(DeathRequest $request, string $reason): DeathRequest

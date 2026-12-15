@@ -119,10 +119,11 @@
     border-collapse: collapse;
 }
 
-.lml-ra-table__col--name { width: 36%; }
-.lml-ra-table__col--zone { width: 12%; }
-.lml-ra-table__col--email { width: 34%; }
-.lml-ra-table__col--actions { width: 18%; }
+.lml-ra-table__col--name { width: 25%; }
+.lml-ra-table__col--zone { width: 10%; }
+.lml-ra-table__col--email { width: 27%; }
+.lml-ra-table__col--status { width: 18%; }
+.lml-ra-table__col--actions { width: 20%; }
 
 .lml-ra-table thead th,
 .lml-ra-table__th {
@@ -149,6 +150,11 @@
 .lml-ra-table__th--email {
     text-align: center;
     padding-inline: 1.2rem 1rem;
+}
+
+.lml-ra-table__th--status {
+    text-align: center;
+    padding-inline: 0.5rem;
 }
 
 .lml-ra-table__th--actions {
@@ -202,6 +208,112 @@
 .lml-ra-table__cell--actions {
     text-align: center;
     padding-inline: 0.75rem;
+}
+
+.lml-ra-table__cell--status {
+    text-align: center;
+    padding-inline: 0.5rem;
+}
+
+/* Account status chip (table + view page). Same pattern as the staff status chips. */
+.lml-ra-status {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.5rem;
+    padding: 0.15rem 0.55rem;
+    border-radius: var(--lml-radius-md);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1.2;
+    text-align: center;
+}
+
+.lml-ra-status--active {
+    background-color: rgba(var(--lml-primary-rgb), 0.12);
+    color: var(--lml-deep-green);
+}
+
+.lml-ra-status--deceased {
+    background-color: #fef2f2;
+    color: #991b1b;
+}
+
+.lml-ra-status--disabled {
+    background-color: #f3f4f6;
+    color: #4b5563;
+}
+
+/* Disable / restore controls on the resident view page. */
+.lml-ra-account {
+    margin: 0 0 1.25rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid #e5e7eb;
+    border-radius: var(--lml-radius-md);
+}
+
+.lml-ra-account__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.lml-ra-account__title {
+    margin: 0;
+    color: var(--lml-dark-green);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.lml-ra-account__meta {
+    margin: 0.5rem 0 0;
+    color: #4b5563;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+.lml-ra-account__error {
+    margin: 0.6rem 0 0;
+    color: #b91c1c;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.lml-ra-account__form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-top: 0.75rem;
+}
+
+.lml-ra-account__form label {
+    color: var(--lml-dark-green);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.lml-ra-account__form select,
+.lml-ra-account__form textarea {
+    width: 100%;
+    padding: 0.5rem 0.7rem;
+    border: 1px solid #d1d5db;
+    border-radius: var(--lml-radius-md);
+    font-family: inherit;
+    font-size: 0.875rem;
+}
+
+.lml-ra-account__disclosure > summary {
+    list-style: none;
+    margin-top: 0.75rem;
+    width: fit-content;
+}
+
+.lml-ra-account__disclosure > summary::-webkit-details-marker {
+    display: none;
+}
+
+.lml-ra-account__restore {
+    margin-top: 0.75rem;
 }
 
 .lml-ra-table__actions {
@@ -750,10 +862,11 @@
         font-size: 0.75rem;
     }
 
-    .lml-ra-table__col--name { width: 34%; }
-    .lml-ra-table__col--zone { width: 12%; }
-    .lml-ra-table__col--email { width: 34%; }
-    .lml-ra-table__col--actions { width: 20%; }
+    .lml-ra-table__col--name { width: 24%; }
+    .lml-ra-table__col--zone { width: 10%; }
+    .lml-ra-table__col--email { width: 26%; }
+    .lml-ra-table__col--status { width: 18%; }
+    .lml-ra-table__col--actions { width: 22%; }
 
     .lml-ra-table__actions {
         flex-wrap: nowrap;
@@ -888,7 +1001,8 @@
     }
 
     .lml-ra-table__cell--zone,
-    .lml-ra-table__cell--email {
+    .lml-ra-table__cell--email,
+    .lml-ra-table__cell--status {
         text-align: right;
         padding-inline: 0;
     }
@@ -967,7 +1081,8 @@
     }
 
     .lml-ra-table__cell--zone,
-    .lml-ra-table__cell--email {
+    .lml-ra-table__cell--email,
+    .lml-ra-table__cell--status {
         text-align: left;
     }
 
@@ -1012,4 +1127,30 @@
     .lml-ra-view__btn {
         width: 100%;
     }
+}
+
+/* Staff deactivate modal: reason choice (deactivate vs account owner is deceased) */
+.lml-ra-modal__reason {
+    flex: 1 0 100%;
+    margin: 0 0 0.35rem;
+    padding: 0;
+    border: 0;
+    text-align: left;
+}
+
+.lml-ra-modal__reason-legend {
+    margin-bottom: 0.35rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: #374151;
+}
+
+.lml-ra-modal__reason-option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.2rem 0;
+    font-size: 0.875rem;
+    color: #111827;
+    cursor: pointer;
 }

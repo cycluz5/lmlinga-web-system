@@ -34,6 +34,10 @@ final class LegacyResidentAccountsSchema
             $table->boolean('must_change_password')->nullable()->default(false);
             $table->timestamp('temp_password_issued_at')->nullable();
             $table->timestamp('temp_password_expires_at')->nullable();
+            $table->timestamp('disabled_at')->nullable();
+            $table->string('disabled_reason', 30)->nullable();
+            $table->unsignedBigInteger('disabled_by')->nullable();
+            $table->string('disabled_note', 255)->nullable();
             $table->timestamps();
         });
     }

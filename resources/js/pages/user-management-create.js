@@ -48,7 +48,7 @@ function setError(root, name, message) {
 }
 
 function validate(root) {
-    const required = ['first_name', 'last_name', 'email', 'mobile', 'role', 'status'];
+    const required = ['first_name', 'last_name', 'email', 'mobile', 'role'];
     let firstInvalid = null;
 
     required.forEach((name) => {

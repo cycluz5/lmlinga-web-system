@@ -415,6 +415,16 @@ Route::middleware(['auth', 'staff.account-usable', 'staff.password-current', 'ui
             'destroy',
         ])->where('id', 'ra-\d+')->name('user-management.residents.destroy');
 
+        Route::post('/user-management/residents/{id}/disable', [
+            \App\Http\Controllers\Admin\ResidentAccountController::class,
+            'disable',
+        ])->where('id', 'ra-\d+')->middleware('throttle:6,1')->name('user-management.residents.disable');
+
+        Route::post('/user-management/residents/{id}/restore', [
+            \App\Http\Controllers\Admin\ResidentAccountController::class,
+            'restore',
+        ])->where('id', 'ra-\d+')->middleware('throttle:6,1')->name('user-management.residents.restore');
+
         Route::get('/household-requests', [
             \App\Http\Controllers\HouseholdRequests\HouseholdRequestsController::class,
             'index',

@@ -33,16 +33,12 @@ class ResidentChangePasswordController extends Controller
             return redirect()->route('chatbot.main');
         }
 
+        // The resident has just signed in with the temporary password, so it is not asked for again.
         $validated = $request->validate([
-            'current_password' => ['required', 'string'],
             'password' => StrongPassword::laravelRules(),
         ]);
 
-        if (! Hash::check($validated['current_password'], (string) $account->password)) {
-            return back()->withErrors(['current_password' => 'The temporary password is incorrect.']);
-        }
-
-        if (hash_equals($validated['current_password'], $validated['password'])) {
+        if (Hash::check($validated['password'], (string) $account->password)) {
             return back()->withErrors(['password' => 'Choose a new password that is different from the temporary password.']);
         }
 
