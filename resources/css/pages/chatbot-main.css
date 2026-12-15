@@ -1503,93 +1503,6 @@
     box-shadow: 0 2px 6px rgba(var(--lml-secondary-rgb), 0.16);
 }
 
-/* Chatbot type switch (Context-based / Local AI model), above the composer */
-.lml-chatbot-main__modes[hidden] {
-    display: none;
-}
-
-.lml-chatbot-main__mode-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-
-.lml-chatbot-main__modes {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 0.4rem;
-    margin: 0 auto 0.5rem;
-}
-
-.lml-chatbot-main__modes-label {
-    color: var(--lml-dark-green);
-    font-size: 0.9rem;
-    font-weight: 600;
-}
-
-.lml-chatbot-main__mode-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    margin: 0;
-    padding: 0.3rem 0.8rem;
-    border: 1px solid rgba(var(--lml-secondary-rgb), 0.35);
-    border-radius: 999px;
-    background: transparent;
-    color: var(--lml-dark-green);
-    font-family: inherit;
-    font-size: 0.9rem;
-    font-weight: 500;
-    line-height: 1.3;
-    cursor: pointer;
-}
-
-.lml-chatbot-main__mode-btn:hover {
-    background-color: rgba(var(--lml-soft-green-rgb), 0.28);
-}
-
-.lml-chatbot-main__mode-btn--active,
-.lml-chatbot-main__mode-btn[aria-pressed='true'] {
-    font-weight: 700;
-    background-color: rgba(var(--lml-soft-green-rgb), 0.55);
-    border-color: var(--lml-secondary);
-}
-
-.lml-chatbot-main__mode-btn:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-
-.lml-chatbot-main__mode-btn:disabled:hover {
-    background: transparent;
-}
-
-/* Hidden for English and Tagalog (the switch is Bikol – Iriga only) */
-.lml-chatbot-main__modes[hidden],
-.lml-chatbot-main__mode-status[hidden] {
-    display: none;
-}
-
-/* Line under the buttons: which chatbot is in use right now */
-.lml-chatbot-main__mode-status {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.4rem;
-    margin: 0 auto 0.5rem;
-    color: var(--lml-dark-green);
-    font-size: 0.85rem;
-    font-weight: 600;
-}
-
-/* Nothing chosen yet: make the instruction easy to see */
-.lml-chatbot-main__mode-status[data-state='none'] {
-    width: fit-content;
-    padding: 0.25rem 0.8rem;
-    border-radius: 999px;
-    background-color: rgba(var(--lml-soft-green-rgb), 0.45);
-}
 
 .lml-chatbot-main__composer-input:disabled {
     cursor: not-allowed;
@@ -2200,4 +2113,64 @@
 .lml-chatbot-main__bubble-footer-label {
     font-weight: 700;
     margin-bottom: 0.2rem;
+}
+/* Answer sections: small heading + bullet list inside an assistant bubble */
+.lml-chatbot-main__bubble-section {
+    margin-top: 0.85rem;
+}
+
+.lml-chatbot-main__bubble-section:first-of-type {
+    margin-top: 0.6rem;
+}
+
+.lml-chatbot-main__bubble-section-title {
+    margin: 0 0 0.25rem;
+    color: var(--lml-secondary);
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.lml-chatbot-main__bubble-section .lml-chatbot-main__bubble-list {
+    margin-top: 0.2rem;
+}
+
+/* Starter question chips above the composer */
+.lml-chatbot-main__starters {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.4rem;
+    width: 100%;
+    max-width: 52rem;
+    margin: 0 auto 0.5rem;
+}
+
+.lml-chatbot-main__starters[hidden] {
+    display: none;
+}
+
+.lml-chatbot-main__starter {
+    margin: 0;
+    padding: 0.35rem 0.8rem;
+    border: 1px solid rgba(var(--lml-secondary-rgb), 0.35);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--lml-dark-green);
+    font-family: inherit;
+    font-size: 0.85rem;
+    line-height: 1.3;
+    text-align: left;
+    cursor: pointer;
+}
+
+.lml-chatbot-main__starter:hover {
+    background-color: rgba(var(--lml-soft-green-rgb), 0.45);
+    border-color: var(--lml-secondary);
+}
+
+@media (max-width: 575.98px) {
+    .lml-chatbot-main__starter {
+        font-size: 0.8rem;
+    }
 }

@@ -6,6 +6,7 @@ use App\Models\HealthChunk;
 use App\Services\Prompts\BikolPrompts;
 use App\Services\Prompts\TagalogPrompts;
 use App\Services\Prompts\EnglishPrompts;
+use App\Support\TopicOutline;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\File;
@@ -1634,12 +1635,13 @@ class RagService
                     );
                     $score = 0;
                     $hasTitleOverlap = false;
+                    $titleHitWords = [];
                     foreach ($keywords as $kw) {
                         if (!$this->isUsableRetrieveTopicKeyword($kw, $language)) {
                             continue;
                         }
                         if (
-                            mb_strlen($kw) >= 4
+                            (mb_strlen($kw) >= 4 || ($language === 'bcl' && $this->isBikolTopicIdentityToken($kw)))
                             && (
                                 str_contains($slug, $kw)
                                 || (
@@ -1659,7 +1661,7 @@ class RagService
                         // Banner/title overlap is awarded once per document, not per keyword.
                         if (
                             !$hasTitleOverlap
-                            && mb_strlen($kw) >= 4
+                            && (mb_strlen($kw) >= 4 || ($language === 'bcl' && $this->isBikolTopicIdentityToken($kw)))
                             && !$this->isBikolSemanticIntentCueToken($kw, $language === 'bcl')
                             && !(
                                 $language === 'tl'
@@ -1669,9 +1671,19 @@ class RagService
                         ) {
                             $hasTitleOverlap = true;
                         }
+                        if (
+                            $language === 'tl'
+                            && mb_strlen($kw) >= 4
+                            && !$this->isTagalogSupportIntentCueToken($kw)
+                            && $this->bikolHeadingTokenOverlap([$kw], $titleTokens) !== []
+                        ) {
+                            $titleHitWords[$kw] = true;
+                        }
                     }
                     if ($hasTitleOverlap) {
                         $score += 15;
+                        // Tagalog: each further distinct question word found in the title (mataas vs mababa).
+                        $score += 6 * max(0, count($titleHitWords) - 1);
                     }
                     if (
                         is_array($ageCueForRetrieve)
@@ -1851,6 +1863,7 @@ class RagService
             }
             $blocks[] = implode("\n\n", $lines);
             $sources = array_merge($sources, (array) ($r['sources'] ?? []));
+
         }
 
         return [
@@ -1888,6 +1901,23 @@ class RagService
         $subQuestions = $this->splitMultipleQuestions($question);
         if (count($subQuestions) > 1) {
             return $this->askMultiple($subQuestions, $language, $category, $topicHint);
+        }
+    }
+
+    // Serious messages (hurt oneself / no hope) in English or Tagalog: always the fixed checked reply,
+    // before language detection, retrieval or any AI model. (Bikol has its own check below.)
+    if ($language !== 'bcl') {
+        $seriousText = \App\Support\SeriousMessageGuard::reply($question);
+        if ($seriousText !== null) {
+            return [
+                'title' => null,
+                'answer' => $seriousText,
+                'points' => [],
+                'sources' => [],
+                'language' => \App\Support\SeriousMessageGuard::language($seriousText),
+                'is_conversation' => true,
+                'answered_by' => 'Fixed checked reply',
+            ];
         }
     }
 
@@ -2021,6 +2051,11 @@ class RagService
         }
     }
 
+    $titleQuestion = $pipelineQuestion;
+    if ($language === 'tl') {
+        $pipelineQuestion = $this->appendTagalogTopicAliases($pipelineQuestion);
+    }
+
     if (
         $language === 'en'
         && $effectiveTopicHint !== null
@@ -2064,15 +2099,12 @@ if (empty($chunks)) {
                 $question
             );
             if ($parts !== []) {
-                $result = $this->formatBikolStrongHeadingHit(
-                    $question,
-                    $parts,
-                    [$headingDocument['source_file']]
+                // The whole verified topic document, not only the matched heading.
+                return $this->fullTopicResult(
+                    (string) $headingDocument['content'],
+                    [(string) $headingDocument['source_file']],
+                    'bcl'
                 );
-                $result['language'] = $language;
-                $result['is_conversation'] = false;
-
-                return $result;
             }
         }
 
@@ -2099,6 +2131,19 @@ if ($language === 'bcl') {
         (bool) ($retrieval['usedKeywordMatch'] ?? false)
     );
 
+    // The question clearly names a retrieved topic (title / other name) but asks it with a word that has no
+    // section of its own ("sinyales ka pneumonia", "benepisyo kana pagpapasoso", "ibang impormasyon manungud sa ...").
+    // The reply is the topic's whole verified document anyway, so give it instead of falling to small talk.
+    if (empty($result['sources']) && ($result['answer'] ?? '') === $this->noContextMessage('bcl')) {
+        foreach ($chunks as $chunk) {
+            $source = (string) ($chunk->source_file ?? '');
+            $content = $this->bikolDocumentContentForSource($chunks, $source);
+            if ($source !== '' && $content !== '' && $this->isBikolConfidentCurrentTopic($question, $source, $content)) {
+                return $this->fullTopicResult($content, [$source], 'bcl');
+            }
+        }
+    }
+
     // No health answer found in the documents -> small talk model.
     if (empty($result['sources']) && ($result['answer'] ?? '') === $this->noContextMessage('bcl')) {
         $smallTalk = $this->bikolSmallTalkResult($question);
@@ -2107,14 +2152,14 @@ if ($language === 'bcl') {
         }
     }
 
-    // "Cloud AI" mode: Gemma explains the verified answer conversationally.
-    if ($this->answerMode === 'cloud' && !empty($result['sources'])) {
-        $retold = $this->conversationalBikolAnswer($question, $result);
-        if ($retold === null) {
-            // The documents do not answer this question (e.g. the weather): normal chat, not a health answer.
-            return app(BikolCloudChatService::class)->result($question);
+    // The rules above only decide WHICH topic answers the question. The reply is that topic's
+    // whole verified document, word for word (no section cut, no AI rewrite), as title/sections.
+    if (!empty($result['sources'])) {
+        $source = (string) $result['sources'][0];
+        $content = $this->bikolDocumentContentForSource($chunks, $source);
+        if ($content !== '') {
+            return $this->fullTopicResult($content, [$source], 'bcl', $result['title'] ?? null);
         }
-        $result = $retold;
     }
 
     $result['language'] = $language;
@@ -2136,18 +2181,6 @@ if ($language === 'tl') {
         ];
     }
 
-    // TL-C: expose only intent-relevant section(s) to Mistral.
-    $chunks = $this->scopeTagalogChunksForMistral($chunks, $pipelineQuestion);
-    if ($chunks === []) {
-        return [
-            'title' => null,
-            'answer' => $this->noContextMessage($language),
-            'points' => [],
-            'sources' => [],
-            'language' => $language,
-            'is_conversation' => false,
-        ];
-    }
 }
 
 // EN Phase 1–2: identity gate, then intent section scope before Mistral.
@@ -2165,22 +2198,13 @@ if ($language === 'en') {
         ];
     }
 
-    // EN Phase 2: expose only the requested section bucket to Mistral.
-    $chunks = $this->scopeEnglishChunksForMistral($chunks, $englishGateQuestion);
-    if ($chunks === []) {
-        return [
-            'title' => null,
-            'answer' => $this->noContextMessage($language),
-            'points' => [],
-            'sources' => [],
-            'language' => $language,
-            'is_conversation' => false,
-        ];
-    }
 }
 
-// English and Tagalog can continue through Mistral
-$context = collect($chunks)->pluck('content')->implode("\n\n");
+// English and Tagalog: the model gets the WHOLE verified document(s) of the topic as CONTEXT
+// (no intent-section cut), and answers with a title/intro/sections hierarchy.
+$documents = $this->fullDocumentsFromChunks($chunks, 2);
+$sources = array_column($documents, 'source_file');
+$context = implode("\n\n", array_column($documents, 'content'));
 $messages = $this->buildMessages($context, $userQuestion, $language);
 
 $ollamaOptions = [
@@ -2191,72 +2215,179 @@ $ollamaOptions = [
     'keep_alive' => '30m',
     'options'    => [
         'temperature' => $language === 'bcl' ? 0.0 : 0.2,
-        'num_predict' => 700,
+        'num_predict' => 1500,
     ],
 ];
 
-$response = $this->ollamaChatRequest($ollamaOptions);
-$response->throw();
-$rawContent = $response->json('message.content');
-$structured = $this->formatStructuredAnswer($rawContent, $question, $language);
-
-// Deterministic title from detected intent + resolved topic — never trust
-// the model to invent one (same principle as Bikol's extractive title).
-$responseTitle = null;
-if ($language === 'tl') {
-    $responseTitle = $this->buildTagalogResponseTitle(
-        $pipelineQuestion,
-        $this->detectTagalogSupportIntent($pipelineQuestion)
-    );
-} elseif ($language === 'en') {
-    $responseTitle = $this->buildEnglishResponseTitle(
-        $pipelineQuestion,
-        $this->detectEnglishSupportIntent($pipelineQuestion)
-    );
+try {
+    $response = $this->ollamaChatRequest($ollamaOptions);
+    $response->throw();
+    $rawContent = (string) $response->json('message.content');
+    $structured = $this->formatStructuredAnswer($rawContent, $question, $language);
+} catch (\Throwable $e) {
+    Log::warning('Health answer model unavailable; answering from the full document outline', [
+        'error' => $e->getMessage(),
+    ]);
+    $structured = ['text' => '', 'points' => [], 'sections' => [], 'degraded' => true];
 }
 
-/*
-|--------------------------------------------------------------------------
-| Bikol-Iriga language drift protection
-|--------------------------------------------------------------------------
-|
-| Retrieval may already be correct but Mistral can still rewrite the
-| retrieved Bikol context in English. If that happens, regenerate ONCE
-| using the SAME retrieved context.
-|
-*/
-if (
-    $language === 'bcl'
-    && $this->isEnglishDominant(
-        $structured['text'] . ' ' . implode(' ', $structured['points'])
-    )
-) {
-    Log::warning('Bikol response drifted to English. Regenerating from same context.', [
-        'question' => $question,
-        'answer' => $structured['text'],
-        'sources' => collect($chunks)
-            ->pluck('source_file')
-            ->unique()
-            ->values()
-            ->all(),
-    ]);
+// Deterministic title from the resolved topic - never trust the model to invent one
+// (same principle as Bikol's extractive title). The answer covers the whole topic, so the
+// title is the topic name, not a single section.
+$responseTitle = null;
+if ($language === 'tl') {
+    $responseTitle = $this->buildTagalogResponseTitle($titleQuestion, 'general');
+} elseif ($language === 'en') {
+    $responseTitle = $this->buildEnglishResponseTitle($pipelineQuestion, 'general');
+}
 
-    $structured = $this->regenerateBikolFromContext(
-        $context,
-        $question
-    );
+// Not clean JSON, truncated, or no sections at all: the document's own outline
+// (headings and bullet lists, verbatim) is the safe, complete answer.
+$sections = $structured['sections'] ?? [];
+$text = (string) ($structured['text'] ?? '');
+$points = (array) ($structured['points'] ?? []);
+if (!empty($structured['degraded']) || $sections === []) {
+    $outline = TopicOutline::fromText((string) ($documents[0]['content'] ?? ''), $responseTitle);
+    $sections = $outline['sections'];
+    if (!empty($structured['degraded']) || trim($text) === '') {
+        $text = $outline['intro'];
+    }
+    $responseTitle ??= $outline['title'] !== '' ? $outline['title'] : null;
+    $points = TopicOutline::flatPoints($sections);
+} else {
+    $points = TopicOutline::flatPoints($sections);
+}
+// The model sometimes opens with "sorry, the document does not mention ..." although the full topic
+// sections follow. The intro must not contradict them: use the document's own intro instead.
+if (
+    in_array($language, ['en', 'tl'], true)
+    && $sections !== []
+    && trim($text) !== ''
+    && preg_match('/pasensya|paumanhin|wala pong|walang nakalagay|walang binanggit|hindi nabanggit|sorry|apolog|does not (contain|mention|include|specify)|not (mentioned|specified|included)|no information/iu', $text) === 1
+) {
+    $docOutline = TopicOutline::fromText((string) ($documents[0]['content'] ?? ''), $responseTitle);
+    $text = trim((string) ($docOutline['intro'] ?? ''));
+}
+if (($structured['title'] ?? '') !== '' && $responseTitle === null) {
+    $responseTitle = (string) $structured['title'];
 }
 
 return [
-    'title'   => $responseTitle,
-    'answer'  => $structured['text'],
-    'points'  => $structured['points'],
-    'sources' => collect($chunks)->pluck('source_file')->unique()->values()->all(),
+    'title'    => $responseTitle,
+    'answer'   => $text,
+    'points'   => $points,
+    'sections' => $sections,
+    'sources'  => array_values(array_unique($sources)),
     'language' => $language,
     'is_conversation' => false,
 ];
     }
 
+    /**
+     * Tagalog spellings of a topic ("tetano", "ubo") add the document-side topic word ("tetanus", "cough")
+     * to the retrieval question (config/tagalog_topic_aliases.php), so retrieval and the identity check find
+     * the right document. The question shown to the resident is not changed.
+     */
+    protected function appendTagalogTopicAliases(string $question): string
+    {
+        $original = ' ' . mb_strtolower($question, 'UTF-8') . ' ';
+        $working = $original;
+        $aliases = [];
+        foreach ((array) config('tagalog_topic_aliases', []) as $alias => $topic) {
+            $aliases[mb_strtolower(trim((string) $alias), 'UTF-8')] = (string) $topic;
+        }
+        // Longest phrase first; every matched span is blanked so a shorter alias cannot re-match inside it.
+        uksort($aliases, fn ($a, $b) => mb_strlen($b, 'UTF-8') <=> mb_strlen($a, 'UTF-8'));
+        $extra = [];
+        foreach ($aliases as $alias => $topic) {
+            if ($alias === '') {
+                continue;
+            }
+            $pattern = '/(?<![\p{L}\-])' . preg_quote($alias, '/') . '(?![\p{L}\-])/u';
+            $matched = false;
+            $working = preg_replace_callback($pattern, function ($m) use (&$matched) {
+                $matched = true;
+
+                return str_repeat(' ', mb_strlen($m[0], 'UTF-8'));
+            }, $working) ?? $working;
+            if ($matched && !str_contains($original, $topic)) {
+                $extra[] = $topic;
+            }
+        }
+
+        return $extra === [] ? $question : trim($question . ' ' . implode(' ', array_unique($extra)));
+    }
+
+    /**
+     * Whole verified documents behind retrieved chunks (one entry per source file, in rank order).
+     *
+     * @param  array<int, object>  $chunks
+     * @return list<array{source_file: string, content: string}>
+     */
+    protected function fullDocumentsFromChunks(array $chunks, int $limit = 2): array
+    {
+        $documents = [];
+        foreach ($chunks as $chunk) {
+            $source = (string) ($chunk->source_file ?? '');
+            if ($source === '' || isset($documents[$source])) {
+                continue;
+            }
+            $content = $this->resolveHealthDocumentText($chunk);
+            if (trim($content) === '') {
+                $content = trim((string) ($chunk->content ?? ''));
+            }
+            if ($content === '') {
+                continue;
+            }
+            $documents[$source] = ['source_file' => $source, 'content' => $content];
+            if (count($documents) >= $limit) {
+                break;
+            }
+        }
+
+        return array_values($documents);
+    }
+
+    /** Full text of one Bikol source file: from the retrieved chunks, else from disk. */
+    protected function bikolDocumentContentForSource(array $chunks, string $source): string
+    {
+        foreach ($chunks as $chunk) {
+            if (strcasecmp((string) ($chunk->source_file ?? ''), $source) !== 0) {
+                continue;
+            }
+            $content = $this->resolveHealthDocumentText($chunk);
+            if (trim($content) !== '') {
+                // Prefer the current file on disk (same as buildBikolAnswerFromContext).
+                $disk = $this->resolveBikolSourceFileContent($source);
+
+                return $disk !== '' ? $disk : trim($content);
+            }
+        }
+
+        return $this->resolveBikolSourceFileContent($source);
+    }
+
+    /**
+     * A reply that is one whole verified document, organised as title / intro / sections / points.
+     * The text is the document's own, word for word.
+     *
+     * @param  list<string>  $sources
+     */
+    protected function fullTopicResult(string $content, array $sources, string $language, ?string $fallbackTitle = null): array
+    {
+        $outline = TopicOutline::fromText($content, $fallbackTitle);
+
+        return [
+            'title' => $outline['title'] !== '' ? $outline['title'] : $fallbackTitle,
+            'answer' => $outline['intro'],
+            'points' => TopicOutline::flatPoints($outline['sections']),
+            'sections' => $outline['sections'],
+            'sources' => $sources,
+            'language' => $language,
+            'is_conversation' => false,
+            'answered_by' => 'Verified health information',
+        ];
+    }
     protected function trimToLastSentence(string $text): string
     {
         $text = trim($text);
@@ -2296,30 +2427,43 @@ return [
         $rawContent = $this->stripJsonCodeFence($rawContent);
         $decoded = json_decode($rawContent, true);
 
+        // New schema: {title, answer, sections:[{heading, points[]}]}.
+        $sections = is_array($decoded) ? TopicOutline::normalizeSections($decoded['sections'] ?? null) : [];
+        $title = is_array($decoded) && is_string($decoded['title'] ?? null) && !$this->isPlaceholderValue($decoded['title'])
+            ? trim($decoded['title'])
+            : '';
+
         if (is_array($decoded) && isset($decoded['answer']) && !$this->isPlaceholderValue($decoded['answer'])) {
-    return $this->extractAnswerAndPoints($decoded);
-}
+            return $this->withSections($this->extractAnswerAndPoints($decoded), $sections, $title);
+        }
 
         if (is_array($decoded)) {
-    foreach (['definition', 'Answer', 'summary', 'response'] as $altKey) {
-        if (isset($decoded[$altKey]) && !$this->isPlaceholderValue($decoded[$altKey])) {
-            $decoded['answer'] = $decoded[$altKey];
-            return $this->extractAnswerAndPoints($decoded);
-        }
-    }
+            foreach (['definition', 'Answer', 'summary', 'response'] as $altKey) {
+                if (isset($decoded[$altKey]) && !$this->isPlaceholderValue($decoded[$altKey])) {
+                    $decoded['answer'] = $decoded[$altKey];
+                    return $this->withSections($this->extractAnswerAndPoints($decoded), $sections, $title);
+                }
+            }
 
-    $longestValue = '';
-    foreach ($decoded as $value) {
-        if (is_string($value) && !$this->isPlaceholderValue($value) && mb_strlen(trim($value)) > mb_strlen($longestValue)) {
-            $longestValue = trim($value);
-        }
-    }
-    if ($longestValue !== '') {
-        $decoded['answer'] = $longestValue;
-        return $this->extractAnswerAndPoints($decoded);
-    }
-}
+            // Sections alone are a complete answer (the intro sentence is optional).
+            if ($sections !== []) {
+                return $this->withSections(['text' => '', 'points' => []], $sections, $title);
+            }
 
+            $longestValue = '';
+            foreach ($decoded as $value) {
+                if (is_string($value) && !$this->isPlaceholderValue($value) && mb_strlen(trim($value)) > mb_strlen($longestValue)) {
+                    $longestValue = trim($value);
+                }
+            }
+            if ($longestValue !== '') {
+                $decoded['answer'] = $longestValue;
+                return $this->withSections($this->extractAnswerAndPoints($decoded), $sections, $title);
+            }
+        }
+
+        // From here on the JSON was malformed or truncated (or plain text): the caller
+        // answers with the document's own outline instead of a partial model answer.
         // JSON parsing failed entirely (malformed/truncated, or plain free
         // text). Try to salvage just the answer text with a regex first.
         if (preg_match('/"(?:answer|definition|Answer|summary)"\s*:\s*"((?:[^"\\\\]|\\\\.)*)"/u', $rawContent, $m)) {
@@ -2327,6 +2471,8 @@ return [
             return [
                 'text' => $this->trimToLastSentence($salvaged),
                 'points' => [],
+                'sections' => [],
+                'degraded' => true,
             ];
         }
 
@@ -2344,6 +2490,8 @@ return [
                 return [
                     'text' => $cleaned,
                     'points' => [],
+                    'sections' => [],
+                    'degraded' => true,
                 ];
             }
         }
@@ -2355,7 +2503,18 @@ return [
         return [
             'text' => $this->noContextMessage($language),
             'points' => [],
+            'sections' => [],
+            'degraded' => true,
         ];
+    }
+
+    /**
+     * @param  array{text: string, points: list<string>}  $base
+     * @param  list<array{heading: string, points: list<string>}>  $sections
+     */
+    protected function withSections(array $base, array $sections, string $title): array
+    {
+        return $base + ['sections' => $sections, 'title' => $title, 'degraded' => false];
     }
 
     /**
@@ -2543,8 +2702,8 @@ protected function isPlaceholderValue($value): bool
             [
                 'role' => 'user',
                 'content' => "CONTEXT:\n{$context}\n\nTANONG: {$question}\n\n"
-                    . 'Sumagot nang natural at magiliw sa Tagalog, gamit LAMANG ang CONTEXT. '
-                    . 'Huwag banggitin ang context mismo. JSON lang.',
+                    . 'Sagutin ang tanong at ipaliwanag ang BUONG paksa sa malilinaw na heading, gamit LAMANG ang CONTEXT. '
+                    . 'Huwag banggitin ang context mismo. JSON lang (title, answer, sections).',
             ],
         ];
     }
@@ -2556,8 +2715,8 @@ protected function isPlaceholderValue($value): bool
             [
                 'role' => 'user',
                 'content' => "CONTEXT:\n{$context}\n\nQUESTION: {$question}\n\n"
-                    . 'Write a natural, resident-friendly answer using ONLY this CONTEXT. '
-                    . 'Do not mention the context itself. JSON only.',
+                    . 'Answer the question, then explain the WHOLE topic under clear headings, using ONLY this CONTEXT. '
+                    . 'Do not mention the context itself. JSON only (title, answer, sections).',
             ],
         ];
     }
@@ -7650,18 +7809,10 @@ protected function tagalogDocumentSupportsQuestion(
  */
 protected function tagalogIdentitySupportsIntent(string $intent, array $sections): bool
 {
-    return match ($intent) {
-        'symptoms' => trim($sections['symptoms'] ?? '') !== '',
-        'prevention' => trim($sections['prevention'] ?? '') !== '',
-        'causes' => trim($sections['causes'] ?? '') !== '',
-        'benefits' => trim($sections['benefits'] ?? '') !== '',
-        'treatment' => trim($sections['treatment'] ?? '') !== ''
-            || trim($sections['action'] ?? '') !== '',
-        'action' => trim($sections['action'] ?? '') !== ''
-            || trim($sections['treatment'] ?? '') !== '',
-        'unsupported' => false,
-        default => true,
-    };
+    // The reply is the topic's whole verified document, so a document whose title matches the asked
+    // topic supports every ordinary intent (symptoms, benefits, causes ...) even when its headings
+    // are worded differently; only an explicitly unsupported intent is refused.
+    return $intent !== 'unsupported';
 }
 
 /**

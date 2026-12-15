@@ -1,0 +1,33 @@
+{
+    "greeting": {
+        "en": "Hello! I am the LMLinga health chatbot. How can I help you today? You can pick a question below or type your own.",
+        "tl": "Kumusta! Ako ang LMLinga health chatbot. Paano kita matutulungan ngayon? Pumili ng tanong sa ibaba o i-type ang sarili mong tanong.",
+        "bcl": "Maray na aldow! Ako ana LMLinga health chatbot."
+    },
+    "questions": {
+        "en": [
+            "What are the symptoms of measles?",
+            "What are the benefits of breastfeeding?",
+            "What is family planning?",
+            "What is preterm birth?",
+            "How can dengue be prevented?",
+            "What are the signs of pneumonia?"
+        ],
+        "tl": [
+            "Ano ang mga sintomas ng tigdas?",
+            "Ano ang mga benepisyo ng pagpapasuso?",
+            "Ano ang family planning?",
+            "Ano ang preterm na panganganak?",
+            "Paano maiiwasan ang dengue?",
+            "Ano ang mga sintomas ng pneumonia?"
+        ],
+        "bcl": [
+            "Ono ana sinyales kana tigdas?",
+            "Ono a pakinabang ka pagpapasoso?",
+            "Ono tabi a family planning?",
+            "Ono ana napaamay na pangingigin?",
+            "Paono malikayan ana dengue?",
+            "Ono a dahilan ka pneumonia?"
+        ]
+    }
+}

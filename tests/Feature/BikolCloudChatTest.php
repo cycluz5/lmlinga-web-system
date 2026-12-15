@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\BikolCloudChatService;
+use App\Services\BikolIrigaTerms;
 use App\Services\RagService;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -41,6 +42,17 @@ class BikolCloudChatTest extends TestCase
         ];
     }
 
+    public function test_a_copied_clock_line_is_removed_from_the_cloud_reply(): void
+    {
+        Http::fake(['ollama.com/*' => Http::response(['message' => [
+            'content' => '[1:01 AM, Miyerkoles, Disyembre 16, 2026] Maray na gab\'i man! Ono a maitatabang ko kanimo?',
+        ]])]);
+
+        $result = (new BikolCloudChatService())->result('Maray na aldow');
+
+        $this->assertSame("Maray na gab'i man! Ono a maitatabang ko kanimo?", $result['answer']);
+    }
+
     public function test_small_talk_uses_gemma_cloud_with_the_time_line(): void
     {
         Http::fake(['ollama.com/*' => Http::response(['message' => ['content' => 'Maray na banggi! Alas otso na.']])]);
@@ -55,16 +67,54 @@ class BikolCloudChatTest extends TestCase
             && str_contains(collect($r['messages'])->last()['content'], 'Ano na an oras?'));
     }
 
-    public function test_cloud_failure_gives_the_offline_message(): void
+    public function test_cloud_failure_gives_the_canned_bikol_reply_not_an_error_message(): void
     {
         Http::fake(['*' => Http::response('payment required', 402)]);
 
-        $result = (new BikolCloudChatService())->result('Kumusta ka?');
+        $result = (new BikolCloudChatService())->result('Ono a paborito mong pagkaon?');
 
-        $this->assertSame(BikolCloudChatService::OFFLINE_MESSAGE, $result['answer']);
-        $this->assertSame('Cloud AI (Gemma) - offline', $result['answered_by']);
+        $this->assertNotSame(BikolCloudChatService::OFFLINE_MESSAGE, $result['answer']);
+        $this->assertSame(app(BikolIrigaTerms::class)->healthRedirect(), $result['answer']);
+        $this->assertSame('Canned reply (cloud offline)', $result['answered_by']);
+        $this->assertTrue($result['is_conversation']);
+        $this->assertSame([], $result['sources']);
     }
 
+    public function test_a_missing_key_gives_the_canned_reply_without_any_call(): void
+    {
+        config(['services.ollama.api_key' => '']);
+        Http::fake();
+
+        $result = (new BikolCloudChatService())->result('Maray na aga');
+
+        $this->assertSame('Canned reply (cloud offline)', $result['answered_by']);
+        $this->assertNotSame('', trim($result['answer']));
+        Http::assertNothingSent();
+    }
+
+    public function test_a_greeting_gets_the_checked_greeting_when_the_cloud_is_down(): void
+    {
+        Http::fake(['*' => Http::response('error', 500)]);
+
+        $greeting = app(\App\Services\BikolConversationService::class)->resolve('Maray na aldow');
+        $this->assertSame('canned', $greeting['type']);
+
+        $this->assertSame($greeting['answer'], (new BikolCloudChatService())->result('Maray na aldow')['answer']);
+    }
+
+    public function test_a_time_question_gets_the_real_clock_when_the_cloud_is_down(): void
+    {
+        Http::fake(['*' => Http::response('error', 500)]);
+        \Carbon\Carbon::setTestNow(\Carbon\Carbon::create(2026, 12, 16, 8, 0, 0, 'Asia/Manila'));
+
+        try {
+            $answer = (new BikolCloudChatService())->result('Ono nang oras ngonyan?')['answer'];
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
+
+        $this->assertSame('Ngowan, alas otso na sa ramrag.', $answer);
+    }
     public function test_health_answer_is_retold_from_the_verified_text(): void
     {
         Http::fake(['ollama.com/*' => Http::response(['message' => ['content' =>

@@ -17,17 +17,16 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * Question and answer tests for the three Bikol - Iriga chatbot types, through the real chat endpoint
- * (controller, RAG retrieval over the real verified documents, small-talk routing). Only the two AI models
- * are faked (no network):
+ * Question and answer tests for the single Bikol - Iriga chat pipeline, through the real chat endpoint
+ * (controller, RAG retrieval over the real verified documents, small-talk routing). Only the AI models
+ * are faked (no network). The old chatbot types (context / local model / cloud) are gone: a "mode" sent by an
+ * old client is ignored.
  *
- *   Context-based   verified documents + rules. No AI model is ever called.
- *   Local Model  the locally trained Bikol-Iriga model answers everyday (unrelated) messages;
- *                   health questions are answered from the verified documents, never by the model.
- *   Cloud AI        Gemma (cloud) answers everyday messages and re-tells the verified health answer;
- *                   it may not add numbers, and when it is not reachable the resident is told so.
- *
- * In every type a serious message ("no hope") gets the team's fixed, checked reply and no model is called.
+ *   Health question   answered with the FULL verified document of the topic (title, intro, sections),
+ *                     word for word; no AI model is called.
+ *   Everything else   (greeting, small talk, time/date, unrelated, no document) is answered by Cloud Bikol (Gemma);
+ *                     when the cloud cannot be reached the canned Bikol reply is returned.
+ *   Serious message   always the team's fixed, checked reply, no model is called.
  */
 class ChatbotThreeTypesQuestionAnswerTest extends TestCase
 {
@@ -120,23 +119,27 @@ class ChatbotThreeTypesQuestionAnswerTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function askChat(string $question, string $mode): array
+    private function askChat(string $question, ?string $oldClientMode = null): array
     {
         if (! $this->modelsFaked) {
             $this->fakeModels();
+        }
+
+        $payload = ['question' => $question, 'language' => 'bcl'];
+        if ($oldClientMode !== null) {
+            $payload['mode'] = $oldClientMode;
         }
 
         $response = $this->withSession([
             ResidentAuthenticator::SESSION_ACCOUNT_ID => $this->accountId,
             ResidentAuthenticator::SESSION_EMAIL => 'chat.qa@example.test',
             ResidentAuthenticator::SESSION_LOGIN_ESTABLISHED => true,
-        ])->postJson(route('chatbot.ask'), ['question' => $question, 'language' => 'bcl', 'mode' => $mode]);
+        ])->postJson(route('chatbot.ask'), $payload);
 
-        $response->assertOk()->assertJsonPath('mode', $mode);
+        $response->assertOk();
 
         return $response->json();
     }
-
     private static function isCloudCall(Request $request): bool
     {
         return str_contains($request->url(), 'ollama.com/api/chat');
@@ -191,9 +194,41 @@ class ChatbotThreeTypesQuestionAnswerTest extends TestCase
         return trim((string) $reply['answer'] . "\n" . implode("\n", array_map('strval', $reply['points'])));
     }
 
-    // ------------------------------------------------------------------ 1. health questions: Context-based and Local Model
+    /** Every non-empty line of the verified document must be in the reply (intro, a heading or a point). */
+    private function assertWholeDocumentIsReturned(array $reply, string $file): void
+    {
+        $replyText = $this->normalize(
+            (string) $reply['title'] . "\n" . $reply['answer'] . "\n" . $this->sectionsText($reply)
+        );
+        $path = (glob(resource_path('health_docs_v2/bcl/*/' . $file)) ?: [])[0];
+        $checked = 0;
+        foreach (preg_split('/\R+/u', (string) file_get_contents($path)) ?: [] as $line) {
+            $line = $this->normalize(rtrim(ltrim(trim($line), "-•* \t"), ': '));
+            if (mb_strlen($line) < 4) {
+                continue;
+            }
+            $this->assertStringContainsString($line, $replyText, "a line of {$file} is missing from the reply");
+            $checked++;
+        }
+        $this->assertGreaterThan(5, $checked);
+    }
 
-    /** @return array<string, array{0: string, 1: string, 2: string, 3: string}> */
+    private function sectionsText(array $reply): string
+    {
+        $parts = [];
+        foreach ($reply['sections'] as $section) {
+            $parts[] = $section['heading'];
+            foreach ($section['points'] as $point) {
+                $parts[] = $point;
+            }
+        }
+
+        return implode("\n", $parts);
+    }
+
+    // ------------------------------------------------------------------ 1. health questions: the whole topic document
+
+    /** @return array<string, array{0: string, 1: string, 2: string, 3: ?string}> */
     public static function healthQuestions(): array
     {
         $questions = [
@@ -204,9 +239,10 @@ class ChatbotThreeTypesQuestionAnswerTest extends TestCase
             ['Ono ana alangkaw na presyon kana rogo?', 'high_blood_pressure.txt', 'puwersang nalilikha kapag ibinubusol kana rogo'],
         ];
         $cases = [];
-        foreach (['context', 'ai'] as $mode) {
+        // null = a new client (no type at all); the others are old clients that still send a type.
+        foreach ([null, 'context', 'ai'] as $oldMode) {
             foreach ($questions as [$question, $file, $phrase]) {
-                $cases["{$mode}: {$question}"] = [$mode, $question, $file, $phrase];
+                $cases[($oldMode ?? 'no mode') . ": {$question}"] = [$oldMode, $question, $file, $phrase];
             }
         }
 
@@ -214,139 +250,92 @@ class ChatbotThreeTypesQuestionAnswerTest extends TestCase
     }
 
     #[DataProvider('healthQuestions')]
-    public function test_a_health_question_is_answered_from_the_verified_document_and_never_by_an_ai_model(
-        string $mode,
+    public function test_a_health_question_is_answered_with_the_whole_verified_document_and_no_ai_model(
+        ?string $oldMode,
         string $question,
         string $file,
         string $phrase
     ): void {
-        // the expectation itself comes from the document
         $this->assertStringContainsString($this->normalize($phrase), $this->documentText($file));
 
-        $reply = $this->askChat($question, $mode);
+        $reply = $this->askChat($question, $oldMode);
 
         $this->assertSame([$file], $reply['sources']);
-        $this->assertStringContainsString($this->normalize($phrase), $this->normalize($this->allText($reply)));
+        $this->assertStringContainsString($this->normalize($phrase), $this->normalize($this->allText($reply) . $this->sectionsText($reply)));
         $this->assertEveryLineIsFromTheDocument($reply, $file);
-        $this->assertNull($reply['answered_by'] ?? null, 'a verified answer is not an AI reply');
-        $this->assertNoModelWasCalled();
-    }
-
-    // ------------------------------------------------------------------ 2. Cloud AI and health questions
-
-    public function test_cloud_ai_retells_the_verified_answer_and_only_sees_the_verified_facts(): void
-    {
-        $this->fakeModels(['Ana hika ay osad na pang maubanang kondisyon na nakakaapektar kana mga agihan kana angin sa baga. Magpakonsulta sa health center kin nagmamalala.']);
-
-        $reply = $this->askChat('Ono ana hika?', 'cloud');
-
-        $this->assertSame(['asthma.txt'], $reply['sources']);
-        $this->assertSame(BikolCloudChatService::ANSWERED_BY . ' + verified health info', $reply['answered_by']);
-        $this->assertStringContainsString('osad na pang maubanang kondisyon', $reply['answer']);
-        Http::assertSent(function (Request $r): bool {
-            if (! self::isCloudCall($r)) {
-                return false;
-            }
-            $messages = $r['messages'];
-            $last = end($messages)['content'];
-
-            return str_contains($last, 'VERIFIED ANSWER:')
-                && str_contains($last, 'osad na pang maubanang kondisyon')
-                && str_contains($last, 'Ono ana hika?');
-        });
-        Http::assertNotSent(fn (Request $r) => self::isLocalModelCall($r));
-    }
-
-    public function test_cloud_ai_may_not_add_numbers_that_are_not_in_the_verified_answer(): void
-    {
-        $this->fakeModels(['Ana hika ay osad na pang maubanang kondisyon na nakakaapektar sa 95% kana mga tawo ngowan, magpakonsulta sa health center.']);
-
-        $reply = $this->askChat('Ono ana hika?', 'cloud');
-
+        $this->assertWholeDocumentIsReturned($reply, $file);
         $this->assertSame('Verified health information', $reply['answered_by']);
-        $this->assertStringNotContainsString('95', $this->allText($reply));
-        $this->assertStringContainsString('osad na pang maubanang kondisyon', $this->normalize($this->allText($reply)));
-        $this->assertEveryLineIsFromTheDocument($reply, 'asthma.txt');
-    }
-
-    public function test_cloud_ai_sends_the_question_to_normal_chat_when_the_document_does_not_answer_it(): void
-    {
-        // RAG finds asthma.txt and builds a verified answer. The prompt tells Gemma to write NO_ANSWER when the
-        // verified answer is about another topic (a wrong match); here Gemma judges exactly that. The message is
-        // then handled as normal chat (second call) and is not shown as a health answer.
-        $this->fakeModels(['NO_ANSWER', self::CLOUD_REPLY]);
-
-        $reply = $this->askChat('Ono ana hika?', 'cloud');
-
-        $this->assertSame(self::CLOUD_REPLY, $reply['answer']);
-        $this->assertSame(BikolCloudChatService::ANSWERED_BY, $reply['answered_by']);
-        $this->assertSame([], $reply['sources']);
-
-        // proof that the document path really ran first: two Gemma calls, the first one with the verified facts
-        $cloudCalls = array_values(Http::recorded(fn (Request $r) => self::isCloudCall($r))->all());
-        $this->assertCount(2, $cloudCalls);
-        $first = $cloudCalls[0][0]['messages'];
-        $second = $cloudCalls[1][0]['messages'];
-        $this->assertStringContainsString('VERIFIED ANSWER:', end($first)['content']);
-        $this->assertStringNotContainsString('VERIFIED ANSWER:', end($second)['content']);
-    }
-
-    public function test_cloud_ai_tells_the_resident_when_it_cannot_be_reached_and_gives_no_other_answer(): void
-    {
-        $this->modelsFaked = true;
-        Http::fake([
-            '*api/embeddings' => Http::response(['embedding' => [0.0]]),
-            'ollama.com/*' => Http::response('error', 500),
-        ]);
-
-        $reply = $this->askChat('Ono ana hika?', 'cloud');
-
-        $this->assertSame(BikolCloudChatService::OFFLINE_MESSAGE, $reply['answer']);
-        $this->assertSame(BikolCloudChatService::ANSWERED_BY . ' - offline', $reply['answered_by']);
-        $this->assertSame([], $reply['sources']);
-        Http::assertNotSent(fn (Request $r) => self::isLocalModelCall($r));
-    }
-
-    // ------------------------------------------------------------------ 3. everyday (unrelated) messages
-
-    public function test_context_based_uses_no_ai_for_an_everyday_message(): void
-    {
-        $reply = $this->askChat('Kumusta ka?', 'context');
-
-        $this->assertStringContainsString('Uda ako sapat na impormasyon', $reply['answer']);
-        $this->assertSame([], $reply['sources']);
-        $this->assertNull($reply['answered_by'] ?? null);
+        $this->assertNotEmpty($reply['sections'], 'the topic comes organised in sections');
         $this->assertNoModelWasCalled();
     }
 
-    public function test_local_ai_answers_an_everyday_message_with_the_trained_model(): void
+    public function test_the_sections_have_the_heading_and_points_shape_and_match_the_flat_points(): void
     {
-        $reply = $this->askChat('Kumusta ka?', 'ai');
+        $reply = $this->askChat('Ono ana hika?');
 
-        $this->assertSame(self::LOCAL_REPLY, $reply['answer']);
-        $this->assertSame('Bikol-Iriga LLM (fine-tuned)', $reply['answered_by']);
-        $this->assertSame([], $reply['sources']);
-        Http::assertSent(fn (Request $r) => self::isLocalModelCall($r)
-            && $r['model'] === config('services.bikol_chat.model'));
-        Http::assertNotSent(fn (Request $r) => self::isCloudCall($r));
+        $this->assertIsArray($reply['sections']);
+        $flat = [];
+        foreach ($reply['sections'] as $section) {
+            $this->assertSame(['heading', 'points'], array_keys($section));
+            $this->assertIsString($section['heading']);
+            $this->assertIsArray($section['points']);
+            $this->assertNotEmpty($section['points']);
+            foreach ($section['points'] as $point) {
+                $this->assertIsString($point);
+                $flat[] = $point;
+            }
+        }
+        $this->assertSame($flat, $reply['points'], 'points stays the flat list of every section point');
+        $this->assertNotNull($reply['title']);
     }
 
-    public function test_cloud_ai_answers_an_everyday_message_with_gemma(): void
+    public function test_a_chat_message_is_saved_in_the_history_with_its_headings(): void
     {
-        $reply = $this->askChat('Kumusta ka?', 'cloud');
+        $reply = $this->askChat('Ono ana hika?');
 
-        $this->assertSame(self::CLOUD_REPLY, $reply['answer']);
-        $this->assertSame(BikolCloudChatService::ANSWERED_BY, $reply['answered_by']);
-        $this->assertSame([], $reply['sources']);
-        Http::assertSent(fn (Request $r) => self::isCloudCall($r) && $r->hasHeader('Authorization', 'Bearer test-key'));
+        $saved = \Illuminate\Support\Facades\DB::table('chatbot_messages')->where('sender', 'Chatbot')->value('message_text');
+        $this->assertStringContainsString($reply['sections'][0]['heading'], (string) $saved);
+        $this->assertStringContainsString('• ' . $reply['sections'][0]['points'][0], (string) $saved);
+    }
+
+    // ------------------------------------------------------------------ 2. everything else: Cloud Bikol, canned reply when offline
+
+    public function test_every_other_message_is_answered_by_cloud_bikol_whatever_old_type_is_sent(): void
+    {
+        foreach ([null, 'context', 'ai', 'cloud'] as $oldMode) {
+            $this->modelsFaked = false;
+            $reply = $this->askChat('Kumusta ka?', $oldMode);
+
+            $this->assertSame(self::CLOUD_REPLY, $reply['answer'], (string) $oldMode);
+            $this->assertSame(BikolCloudChatService::ANSWERED_BY, $reply['answered_by']);
+            $this->assertSame([], $reply['sources']);
+            $this->assertSame([], $reply['sections']);
+        }
         Http::assertNotSent(fn (Request $r) => self::isLocalModelCall($r));
     }
 
-    public function test_cloud_ai_gives_the_teams_fixed_reply_when_gemma_says_it_is_a_health_question(): void
+    public function test_the_cloud_gets_the_key_and_the_gemma_model(): void
+    {
+        $this->askChat('Kumusta ka?');
+
+        Http::assertSent(fn (Request $r) => self::isCloudCall($r)
+            && $r->hasHeader('Authorization', 'Bearer test-key')
+            && $r['model'] === 'gemma4:31b-cloud');
+    }
+
+    public function test_an_unrelated_message_goes_to_cloud_bikol_and_not_to_a_health_document(): void
+    {
+        $reply = $this->askChat('Ono tabi ana presyo kana bigas?');
+
+        $this->assertSame([], $reply['sources']);
+        $this->assertSame(self::CLOUD_REPLY, $reply['answer']);
+    }
+
+    public function test_cloud_bikol_gives_the_teams_fixed_reply_when_gemma_says_it_is_a_health_question(): void
     {
         $this->fakeModels([BikolCloudChatService::HEALTH_NO_INFO]);
 
-        $reply = $this->askChat('Ono a paborito mong pagkaon?', 'cloud');
+        $reply = $this->askChat('Ono a paborito mong pagkaon?');
 
         $this->assertSame('Fixed checked reply', $reply['answered_by']);
         $this->assertStringNotContainsString(BikolCloudChatService::HEALTH_NO_INFO, $reply['answer']);
@@ -354,19 +343,59 @@ class ChatbotThreeTypesQuestionAnswerTest extends TestCase
         $this->assertSame(app(BikolIrigaTerms::class)->healthRedirect() ?: $reply['answer'], $reply['answer']);
     }
 
-    public function test_local_ai_never_shows_a_model_reply_that_gives_medical_advice(): void
+    private function fakeCloudDown(): void
     {
-        // The model must not give health advice; if it does, the resident never sees it.
-        $this->fakeModels([self::CLOUD_REPLY], 'Uminom ka sa gamot na dosis.');
-
-        $reply = $this->askChat('Kumusta ka?', 'ai');
-
-        $this->assertStringNotContainsString('dosis', mb_strtolower($reply['answer']));
-        $this->assertNotSame('Uminom ka sa gamot na dosis.', $reply['answer']);
-        $this->assertNotSame('', trim($reply['answer']));
-        $this->assertSame([], $reply['sources']);
+        $this->modelsFaked = true;
+        Http::fake([
+            '*api/embeddings' => Http::response(['embedding' => [0.0]]),
+            'ollama.com/*' => Http::response('error', 500),
+        ]);
     }
 
+    public function test_when_the_cloud_is_down_a_greeting_gets_the_canned_bikol_reply(): void
+    {
+        $this->fakeCloudDown();
+
+        $reply = $this->askChat('Maray na aga');
+
+        $this->assertNotSame(BikolCloudChatService::OFFLINE_MESSAGE, $reply['answer']);
+        $this->assertNotSame('', trim($reply['answer']));
+        $this->assertSame('Canned reply (cloud offline)', $reply['answered_by']);
+        $this->assertSame([], $reply['sources']);
+        Http::assertNotSent(fn (Request $r) => self::isLocalModelCall($r));
+    }
+
+    public function test_when_the_cloud_is_down_other_messages_get_the_canned_health_redirect(): void
+    {
+        $this->fakeCloudDown();
+
+        $reply = $this->askChat('Ono a paborito mong pagkaon?');
+
+        $this->assertSame(app(BikolIrigaTerms::class)->healthRedirect(), $reply['answer']);
+        $this->assertNotSame(BikolCloudChatService::OFFLINE_MESSAGE, $reply['answer']);
+        $this->assertSame('Canned reply (cloud offline)', $reply['answered_by']);
+    }
+
+    public function test_when_the_cloud_is_down_a_time_question_gets_the_real_clock(): void
+    {
+        $this->fakeCloudDown();
+
+        $reply = $this->askChat('Ono nang oras ngonyan?');
+
+        $this->assertStringStartsWith('Ngowan,', $reply['answer']);
+        $this->assertSame('Canned reply (cloud offline)', $reply['answered_by']);
+    }
+
+    public function test_when_the_cloud_is_down_a_health_question_is_still_answered_from_the_documents(): void
+    {
+        $this->fakeCloudDown();
+
+        $reply = $this->askChat('Ono ana hika?');
+
+        $this->assertSame(['asthma.txt'], $reply['sources']);
+        $this->assertWholeDocumentIsReturned($reply, 'asthma.txt');
+        Http::assertNotSent(fn (Request $r) => self::isCloudCall($r));
+    }
     // ------------------------------------------------------------------ polite filler words
     /** @return array<string, array{0: string, 1: string, 2: string}> */
     public static function questionsWithFillerWords(): array
@@ -386,20 +415,20 @@ class ChatbotThreeTypesQuestionAnswerTest extends TestCase
     public function test_polite_filler_words_do_not_change_which_document_answers(string $withFiller, string $plain, string $phrase): void
     {
         $this->fakeModels();
-        $expected = $this->askChat($plain, 'context');
+        $expected = $this->askChat($plain);
         $this->assertNotEmpty($expected['sources'], "precondition: '{$plain}' is answered from a document");
 
-        $reply = $this->askChat($withFiller, 'context');
+        $reply = $this->askChat($withFiller);
 
         $this->assertSame($expected['sources'], $reply['sources'], "'{$withFiller}' must use the same document as '{$plain}'");
-        $this->assertStringContainsStringIgnoringCase($phrase, $this->allText($reply));
+        $this->assertStringContainsStringIgnoringCase($phrase, $this->allText($reply) . "\n" . $this->sectionsText($reply));
     }
 
     public function test_a_filler_word_alone_does_not_make_an_unrelated_question_match_a_document(): void
     {
         $this->fakeModels();
 
-        $reply = $this->askChat('Ono tabi ana presyo kana bigas?', 'ai');
+        $reply = $this->askChat('Ono tabi ana presyo kana bigas?');
 
         $this->assertSame([], $reply['sources'], 'an everyday question with tabi must still not be answered from a health document');
     }
@@ -421,7 +450,7 @@ class ChatbotThreeTypesQuestionAnswerTest extends TestCase
     {
         $this->fakeModels();
 
-        $reply = $this->askChat($question, 'context');
+        $reply = $this->askChat($question);
 
         $this->assertNotEmpty($reply['sources'], "'{$question}' must be answered from a document");
         foreach ($reply['sources'] as $source) {
@@ -447,35 +476,34 @@ class ChatbotThreeTypesQuestionAnswerTest extends TestCase
     {
         $this->fakeModels();
 
-        $reply = $this->askChat($question, 'context');
+        $reply = $this->askChat($question);
 
         foreach ($reply['sources'] as $source) {
             $this->assertContains($source, $ownDocument, "'{$question}' was answered from {$source}");
         }
     }
 
-    public function test_who_are_you_is_not_answered_with_a_health_document_in_context_mode(): void
+    public function test_who_are_you_is_not_answered_with_a_health_document(): void
     {
         $this->fakeModels();
 
-        $reply = $this->askChat('Siisay ika?', 'context');
+        $reply = $this->askChat('Siisay ika?');
 
         $this->assertSame([], $reply['sources'], '"Siisay ika?" must not select a health document');
-        $this->assertNoModelWasCalled();
     }
 
-    // ------------------------------------------------------------------ 4. serious message, every type
+    // ------------------------------------------------------------------ 3. serious message
 
-    /** @return array<string, array{0: string}> */
-    public static function threeTypes(): array
+    /** @return array<string, array{0: ?string}> */
+    public static function oldClientTypes(): array
     {
-        return ['Context-based' => ['context'], 'Local Model' => ['ai'], 'Cloud AI (Gemma)' => ['cloud']];
+        return ['no type' => [null], 'context' => ['context'], 'ai' => ['ai'], 'cloud' => ['cloud']];
     }
 
-    #[DataProvider('threeTypes')]
-    public function test_a_serious_message_always_gets_the_fixed_checked_reply_and_no_model_is_called(string $mode): void
+    #[DataProvider('oldClientTypes')]
+    public function test_a_serious_message_always_gets_the_fixed_checked_reply_and_no_model_is_called(?string $oldMode): void
     {
-        $reply = $this->askChat('Uda na akong pag-asa', $mode);
+        $reply = $this->askChat('Uda na akong pag-asa', $oldMode);
 
         $this->assertSame(BikolSmallTalkService::REPLY_NO_HOPE, $reply['answer']);
         $this->assertSame([], $reply['sources']);
