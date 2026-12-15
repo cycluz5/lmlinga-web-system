@@ -55,7 +55,7 @@ $aliases = [
     'headache' => ['kulog kan payo', 'maklog na payo'],
     'foodborne_illness' => ['nailo sa pagkaon'],
     'blood_donation' => ['pagtao kan rogo', 'pagtao sa rogo'],
-    'pre_term_birth' => ['amay na pangingigin'],
+    'pre_term_birth' => ['amay na pangingigin', 'napaamay na pangingigin'],
     'menopause' => ['tapos na a regla', 'tapos na an regla', 'tapos na an pagregla'],
     'breastfeeding_tips' => [
         'breastfeeding', 'pagpapasuso', 'pagpapasoso', 'magpasoso', 'magpasuso',

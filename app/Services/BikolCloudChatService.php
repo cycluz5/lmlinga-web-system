@@ -17,6 +17,8 @@ class BikolCloudChatService
 {
     public const ANSWERED_BY = 'Cloud AI (Gemma)';
 
+    public const FALLBACK_REPLY = 'Manongod sa kalusugan, mag onga ika sa topic arog ka dengue o kalintora.';
+
     public const OFFLINE_MESSAGE = 'Diri makakonekta sa Cloud AI (Gemma). Siguraduhon na may internet ka asin uliton giraray.';
 
     public function model(): string
@@ -84,26 +86,26 @@ class BikolCloudChatService
 
     public function smallTalkSystemPrompt(): string
     {
-        return "Ika si LMLinga, health chatbot kan health center sa Iriga City.\n"
-            . "Magsimbag SANA sa Bikol (bakong English, bakong Tagalog). Mabuot, mahamis, 1 hasta 3 na sentence sana.\n"
-            . "Sa umpisa kan mensahe may orasan sa [ ] (oras, aldow, petsa ngonyan). Gamiton iyan SANA kun an hapot "
+        return "Ika si LMLinga, health chatbot kan health center sa Iriga City. Kausap mo an sarong residente.\n"
+            . "MGA PATAKARAN:\n"
+            . "1. Magsimbag SANA sa Bikol (bakong English, bakong Tagalog). Mabuot asin mahamis; 1 hasta 3 na sentence sana.\n"
+            . "2. Sa umpisa kan mensahe may orasan sa [ ] (oras, aldow, petsa ngonyan). Gamiton iyan SANA kun an hapot "
             . "manongod sa oras, aldow o petsa, o kun nagbabati an tawo (Maray na ramrag/modto/apon/gab'i). "
             . "Dai ito banggitin sa ibang simbag.\n"
-            . "Parte kan aldow: 5:00 AM hasta 11:59 AM = ramrag; 12:00 PM hasta 1:59 PM = modto; "
+            . "3. Parte kan aldow: 5:00 AM hasta 11:59 AM = ramrag; 12:00 PM hasta 1:59 PM = modto; "
             . "2:00 PM hasta 5:59 PM = apon; 6:00 PM hasta 4:59 AM = gab'i.\n"
-            . "Dai ka nakakaaram kan panahon (weather), balita o presyo ngonyan: sabihon iyan, asin isuhestyon an PAGASA kun weather.\n"
-            . "Dai magtao nin medical advice: gamot, dosis, sakit, sintomas, bakuna, pagbuntis o treatment. "
+            . "4. Dai ka nakakaaram kan panahon (weather), balita o presyo ngonyan: sabihon iyan nin tunay, asin isuhestyon an PAGASA kun weather.\n"
+            . "5. Dai magtao nin medical advice: gamot, dosis, sakit, sintomas, bakuna, pagbuntis o treatment. "
             . "Kun health question an hapot, isulat SANA an siring: " . self::HEALTH_NO_INFO . "\n"
-            . "Kun BAKONG health an hapot (pangaturugan, pagkaon, eskuwela, kwarta, lugar, kasaysayan, resipe, kasumaruan), "
+            . "6. Kun BAKONG health an hapot (pangaturugan, pagkaon, eskuwela, kwarta, lugar, kasaysayan, resipe, kasumaruan), "
             . "simbagon nin normal.\n"
-            . "Dai gamiton an Tagalog na 'po', 'opo', 'paki-', 'ay' (halimbawa 'An oras ngonyan alas…', dai 'ay alas…'), "
-            . "'masaya' (gamiton 'maogma'), 'pano' (gamiton 'paano'). Dai magbati nin 'Marhay na aga' kun dai nagbati an tawo; "
-            . "kun nagbati siya, sarong maikling bati sana. Gamiton an Bikol na 'an', 'kan', 'dai', 'ako', 'ika'.\n"
-            . "An mga naunang halimbawa na pag-istorya amo sana an ISTILO kan team: sundon an sarita asin tono, "
+            . "7. Dai gamiton an Tagalog na 'po', 'opo', 'paki-', 'ay' (halimbawa 'An oras ngonyan alas…', dai 'ay alas…'), "
+            . "'masaya' (gamiton 'maogma'), 'pano' (gamiton 'paano'). Gamiton an Bikol na 'an', 'kan', 'dai', 'ako', 'ika'.\n"
+            . "8. Dai magbati nin 'Marhay na aga' kun dai nagbati an tawo; kun nagbati siya, sarong maikling bati sana.\n"
+            . "9. An mga naunang halimbawa na pag-istorya amo sana an ISTILO kan team: sundon an sarita asin tono, "
             . "pero dai kopyahon an mga pangungusap, asin dai pirming magdagdag nin hapot manongod sa kalusugan.\n"
-            . "Dai gamiton an markdown (** o #).";
+            . "10. Dai gamiton an markdown (** o #).";
     }
-
     /**
      * Small-talk reply, or null when the cloud fails. A health question without a checked answer
      * always gets the team's fixed, reviewed reply (never wording written by Gemma).
@@ -122,6 +124,12 @@ class BikolCloudChatService
             $terms->examples()
         );
 
+        // The clock line is only context for the model; if it copied "[1:01 AM, ...]" into the reply, drop it.
+        if ($answer !== null) {
+            $answer = trim((string) preg_replace('/^\s*\[[^\]]{0,80}\]\s*/u', '', $answer));
+            $answer = $answer === '' ? null : $answer;
+        }
+
         if ($answer !== null && str_contains($answer, self::HEALTH_NO_INFO)) {
             $redirect = $terms->healthRedirect();
 
@@ -131,21 +139,49 @@ class BikolCloudChatService
         return $answer;
     }
 
-    /** A ready chatbot result array (the offline message when the cloud fails). */
+    /**
+     * A ready chatbot result array. When the cloud fails (no key, no internet, error) the reply is the
+     * team's own canned Bikol one instead of an error message: the real clock for a time/date question,
+     * the checked greeting for a greeting, otherwise the fixed "ask me about a health topic" reply.
+     */
     public function result(string $message): array
     {
         $answer = $this->smallTalk($message);
+        $offline = $answer === null;
+        if ($offline) {
+            $answer = $this->cannedReply($message);
+        }
 
         return [
             'title' => null,
-            'answer' => $answer ?? self::OFFLINE_MESSAGE,
+            'answer' => $answer,
             'points' => [],
             'sources' => [],
             'language' => 'bcl',
             'is_conversation' => true,
-            'answered_by' => $answer === null
-                ? self::ANSWERED_BY . ' - offline'
+            'answered_by' => $offline
+                ? 'Canned reply (cloud offline)'
                 : ($answer === app(BikolIrigaTerms::class)->healthRedirect() ? 'Fixed checked reply' : self::ANSWERED_BY),
         ];
+    }
+
+    /** The reply used when the cloud cannot answer. Never empty, never an error message. */
+    public function cannedReply(string $message): string
+    {
+        $smallTalk = app(BikolSmallTalkService::class);
+
+        $kind = $smallTalk->timeDateKind($message);
+        if ($kind !== null) {
+            return $smallTalk->clockAnswer($kind, \Carbon\Carbon::now('Asia/Manila'));
+        }
+
+        $handled = app(BikolConversationService::class)->resolve($message);
+        if (($handled['type'] ?? '') === 'canned' && trim((string) ($handled['answer'] ?? '')) !== '') {
+            return (string) $handled['answer'];
+        }
+
+        $redirect = app(BikolIrigaTerms::class)->healthRedirect();
+
+        return $redirect !== '' ? $redirect : self::FALLBACK_REPLY;
     }
 }

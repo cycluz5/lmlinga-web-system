@@ -10,7 +10,8 @@ use ReflectionMethod;
 use Tests\TestCase;
 
 /**
- * English / Tagalog: what reaches the language model (retrieve -> identity gate -> section scoping),
+ * English / Tagalog: the retrieve -> identity gate -> intent-section helpers (kept for the intent/section tests;
+ * ask() no longer cuts the document with them: the full-document answer is covered by FullTopicAnswerTest),
  * checked against the real health documents. The model itself is not called.
  */
 class EnglishTagalogScopingTest extends TestCase

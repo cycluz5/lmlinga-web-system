@@ -10,11 +10,11 @@ use App\Services\BikolSmallTalkService;
 use App\Services\RagService;
 use App\Services\TagalogConversationService;
 use App\Support\ResidentAuthenticator;
+use App\Support\TopicOutline;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Validation\Rule;
 
 
 class ChatbotController extends Controller
@@ -26,23 +26,18 @@ class ChatbotController extends Controller
             'language'        => 'nullable|string|in:en,tl,bcl',
             'category'        => 'nullable|string|in:child_care,family_planning,maternal_care,other',
             'conversation_id' => 'nullable|integer|exists:chatbot_conversations,conversation_id',
-            // Bikol - Iriga: the resident must choose a chatbot type; there is no default.
-            'mode'            => [Rule::requiredIf(fn () => ($request->input('language') ?? 'bcl') === 'bcl'), 'nullable', 'string', 'in:context,ai,cloud'],
-        ], [
-            'mode.required' => 'Choose a chatbot type first: Context-based, Local Model or Cloud AI (Gemma).',
-            'mode.in'       => 'Choose a chatbot type first: Context-based, Local Model or Cloud AI (Gemma).',
+            // Old clients still send the chatbot type; it is accepted and ignored (never a 422).
+            'mode'            => 'nullable',
         ]);
 
-        // FOD comparison switch: "context" = verified datasets + rules,
-        // "ai" = locally trained Bikol-Iriga AI model, "cloud" = trained model
-        // + cloud Gemma explains the verified answer.
-        // The switch is for Bikol-Iriga only; English and Tagalog always use the
-        // original pipeline, whatever "mode" the request carries.
+        // One fixed pipeline. Bikol - Iriga: a serious message gets the team's checked reply, a health
+        // question is answered from the verified documents (RAG), and every other message (greeting,
+        // small talk, time/date, unrelated, no document) comes from the Cloud Bikol model, with a canned
+        // Bikol reply when the cloud cannot be reached. English and Tagalog use the document pipeline.
+        // "mode" is only kept in the JSON response so older clients do not break.
         $language = $request->input('language', 'bcl');
-        // Bikol - Iriga uses the type the resident chose (required above); English and Tagalog have none.
-        $mode = $language === 'bcl' ? (string) $request->input('mode') : 'context';
+        $mode = $language === 'bcl' ? 'cloud' : 'context';
         $rag->setAnswerMode($mode);
-        // Same switch for unrelated (non-health) messages: ai = trained model, cloud = Gemma, context = no AI.
         BikolSmallTalkService::useMode($mode);
 
         // Pulled from the session by EnsureResidentChatbotAccount middleware —
@@ -107,8 +102,8 @@ class ChatbotController extends Controller
                 }
             }
 
-            // Bikol: time/date questions and unrelated (non-health) messages go to the fine-tuned
-            // Bikol-Iriga model; health questions and anything unsure stay in RAG.
+            // Bikol: time/date questions and unrelated (non-health) messages go straight to Cloud Bikol;
+            // serious messages, health questions and anything unsure stay in RAG.
             $result = null;
             if ($language === 'bcl') {
                 $smallTalk = app(BikolSmallTalkService::class);
@@ -122,15 +117,10 @@ class ChatbotController extends Controller
                         ->get(['sender', 'message_text'])
                         ->reverse()
                 ));
-                if ($mode === 'cloud') {
-                    // Cloud AI (Gemma): time/date questions are answered by Gemma with the real clock. Every other
-                    // message goes to RAG; when no document answers it, RagService hands it to Gemma (normal chat).
-                    // Serious messages keep their fixed checked reply (handled first in RagService::ask).
-                    if ($smallTalk->seriousReply($question) === null && $smallTalk->isTimeOrDateQuestion($question)) {
-                        $result = app(BikolCloudChatService::class)->result($question);
-                    }
-                } else {
-                    $result = $smallTalk->timeDateResult($question) ?? $smallTalk->unrelatedResult($question);
+                // Serious messages keep their fixed checked reply (handled first in RagService::ask).
+                if ($smallTalk->seriousReply($question) === null
+                    && ($smallTalk->isTimeOrDateQuestion($question) || $smallTalk->isUnrelated($question))) {
+                    $result = app(BikolCloudChatService::class)->result($question);
                 }
             }
             $result ??= $rag->ask($question, $language, $category, $topicHint);
@@ -146,8 +136,12 @@ class ChatbotController extends Controller
     'sources' => $result['sources'],
 ]);
 
-// For DB history, store a flattened plain-text version (points as lines)
-$flattenedText = trim($result['answer'] . "\n" . implode("\n", $result['points']));
+$sections = TopicOutline::normalizeSections($result['sections'] ?? []);
+
+// For DB history, store a flattened plain-text version (intro, then each heading with its bullet lines)
+$flattenedText = $sections !== []
+    ? TopicOutline::toPlainText((string) ($result['answer'] ?? ''), $sections)
+    : trim($result['answer'] . "\n" . implode("\n", $result['points']));
 
 ChatbotMessage::create([
     'conversation_id' => $conversation->conversation_id,
@@ -166,6 +160,7 @@ return response()->json([
     'title'           => $result['title'] ?? null,
     'answer'          => $result['answer'],
     'points'          => $result['points'],
+    'sections'        => $sections,
     'sources'         => $result['sources'],
     'language'        => $resolvedLanguage,
     'is_conversation' => (bool) ($result['is_conversation'] ?? false),

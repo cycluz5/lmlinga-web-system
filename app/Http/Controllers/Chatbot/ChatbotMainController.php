@@ -31,7 +31,24 @@ class ChatbotMainController extends Controller
                 $account,
                 $householdRequestState === 'approved',
             ),
+            'chatbotStarterData' => $this->starterQuestionData(),
         ]);
+    }
+
+    /**
+     * Curated starter questions and first greeting per language (en, tl, bcl).
+     *
+     * @return array{greeting: array<string, string>, questions: array<string, list<string>>}
+     */
+    private function starterQuestionData(): array
+    {
+        $path = resource_path('ml/chatbot_starter_questions.json');
+        $data = is_file($path) ? json_decode((string) file_get_contents($path), true) : null;
+
+        return [
+            'greeting' => is_array($data['greeting'] ?? null) ? $data['greeting'] : [],
+            'questions' => is_array($data['questions'] ?? null) ? $data['questions'] : [],
+        ];
     }
 
     private function currentResidentAccount(): ?ResidentAccount

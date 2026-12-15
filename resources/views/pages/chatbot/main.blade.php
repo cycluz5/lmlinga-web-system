@@ -469,64 +469,22 @@
     <div class="lml-chatbot-main__message lml-chatbot-main__message--assistant">
         <span class="lml-chatbot-main__message-dot" aria-hidden="true"></span>
         <div class="lml-chatbot-main__bubble">
-            <p class="lml-chatbot-main__bubble-text">
-                This is health chatbot for health center. How can I help you today?
+            <p class="lml-chatbot-main__bubble-text" data-lml-first-greeting>
+                {{ $chatbotStarterData['greeting']['en'] ?? 'This is health chatbot for health center. How can I help you today?' }}
             </p>
             <time class="lml-chatbot-main__bubble-time" datetime="{{ now()->format('H:i') }}">{{ now()->format('g:i A') }}</time>
         </div>
     </div>
 </div>
 
-                {{-- Bikol - Iriga only. The resident chooses the chatbot type first; nothing is selected at the start. --}}
+                {{-- Starter questions: filled by chatbot-main.js for the chosen language; hidden once a message is sent. --}}
                 <div
-                    class="lml-chatbot-main__modes"
+                    class="lml-chatbot-main__starters"
                     role="group"
-                    aria-label="Chatbot type"
-                    data-lml-modes
-                >
-                    <span class="lml-chatbot-main__modes-label">Chatbot:</span>
-                    <button
-                        type="button"
-                        class="lml-chatbot-main__mode-btn lml-focus-ring"
-                        data-lml-mode="context"
-                        aria-pressed="false"
-                        title="Answers only from the verified health datasets (no AI model)"
-                    >
-                        <i class="bi bi-journal-text" aria-hidden="true"></i>
-                        Context-based
-                    </button>
-                    <button
-                        type="button"
-                        class="lml-chatbot-main__mode-btn lml-focus-ring"
-                        data-lml-mode="ai"
-                        aria-pressed="false"
-                        title="The locally trained Bikol-Iriga model chats about everyday topics; health questions are answered from the verified datasets"
-                    >
-                        <i class="bi bi-cpu" aria-hidden="true"></i>
-                        Local Model
-                    </button>
-                    <button
-                        type="button"
-                        class="lml-chatbot-main__mode-btn lml-focus-ring"
-                        data-lml-mode="cloud"
-                        aria-pressed="false"
-                        title="Cloud Gemma answers in Bikol; health information comes from the verified datasets (needs internet)"
-                    >
-                        <i class="bi bi-cloud" aria-hidden="true"></i>
-                        Cloud AI (Gemma)
-                    </button>
-                </div>
-
-                <p
-                    class="lml-chatbot-main__mode-status"
-                    data-lml-mode-status
-                    data-state="none"
-                    role="status"
-                    aria-live="polite"
-                >
-                    <i class="bi bi-hand-index-thumb" aria-hidden="true"></i>
-                    <span data-lml-mode-status-text>Choose a chatbot type to start chatting</span>
-                </p>
+                    aria-label="Suggested questions"
+                    data-lml-starters
+                    data-lml-starter-data="{{ json_encode($chatbotStarterData ?? [], JSON_UNESCAPED_UNICODE) }}"
+                ></div>
 
                 <form
                     class="lml-chatbot-main__composer"

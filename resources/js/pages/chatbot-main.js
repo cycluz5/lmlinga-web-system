@@ -3,6 +3,8 @@
  * No AI API, persistence, auth, or backend calls.
  */
 
+import { greetingFor, renderSectionsHtml, starterQuestionsFor } from './chatbot-answer-helpers.js';
+
 function prefersReducedMotion() {
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
@@ -502,6 +504,13 @@ function initChatbotMain(root) {
     const composerInput = root.querySelector('[data-lml-composer-input]');
     const sendBtn = root.querySelector('[data-lml-send]');
     const langLive = root.querySelector('[data-lml-lang-live]');
+    const startersEl = root.querySelector('[data-lml-starters]');
+    let starterData = {};
+    try {
+        starterData = JSON.parse(startersEl?.dataset.lmlStarterData || '{}') || {};
+    } catch (error) {
+        starterData = {};
+    }
     const pinnedList = root.querySelector('[data-lml-chat-list="pinned"]');
     const recentList = root.querySelector('[data-lml-chat-list="recent"]');
     const pinnedEmpty = root.querySelector('[data-lml-pinned-empty]');
@@ -1388,7 +1397,7 @@ function splitMessageParagraphs(text, role = 'assistant') {
     });
 }
 
-function appendMessage(role, text, points = [], title = null, language = null, isConversation = false, sentAt = null) {
+function appendMessage(role, text, points = [], title = null, language = null, isConversation = false, sentAt = null, sections = []) {
     if (!messages) {
         return null;
     }
@@ -1422,7 +1431,15 @@ function appendMessage(role, text, points = [], title = null, language = null, i
         bubble.appendChild(body);
     });
 
-    if (Array.isArray(points) && points.length > 0) {
+    const sectionsHtml = role === 'assistant' ? renderSectionsHtml(sections, renderInlineFormatting) : '';
+
+    if (sectionsHtml !== '') {
+        // Sections carry the points; do not also render the flat list (duplicates).
+        const container = document.createElement('div');
+        container.className = 'lml-chatbot-main__bubble-sections';
+        container.innerHTML = sectionsHtml;
+        bubble.appendChild(container);
+    } else if (Array.isArray(points) && points.length > 0) {
         const list = document.createElement('ul');
         list.className = 'lml-chatbot-main__bubble-list';
         points.forEach((point) => {
@@ -1449,6 +1466,7 @@ function appendMessage(role, text, points = [], title = null, language = null, i
     wrapper.appendChild(bubble);
     messages.appendChild(wrapper);
     messages.scrollTop = messages.scrollHeight;
+    updateStarters();
 
     return wrapper;
 }
@@ -1524,8 +1542,10 @@ function appendMessage(role, text, points = [], title = null, language = null, i
         messages.innerHTML = '';
         appendMessage(
             'assistant',
-            'This is health chatbot for health center. How can I help you today?'
+            greetingFor(starterData, getSelectedLanguageCode()) ||
+                'This is health chatbot for health center. How can I help you today?'
         );
+        updateStarters();
         if (composerInput) {
             composerInput.value = '';
             composerInput.style.height = 'auto';
@@ -1687,7 +1707,6 @@ function appendMessage(role, text, points = [], title = null, language = null, i
         newChatBtn.addEventListener('click', () => {
             setActiveSidebarTab('new-chat');
             resetConversation();
-            setSelectedMode(null);
             closeMobileSidebar();
         });
     }
@@ -1699,7 +1718,7 @@ function appendMessage(role, text, points = [], title = null, language = null, i
                 other.classList.toggle('lml-chatbot-main__lang-btn--active', active);
                 other.setAttribute('aria-pressed', active ? 'true' : 'false');
             });
-            updateModeBarVisibility();
+            onLanguageChanged();
             if (langLive) {
                 langLive.textContent = `Language changed to ${btn.dataset.lmlLang}`;
             }
@@ -1733,96 +1752,57 @@ function syncLanguageButton(languageCode) {
         );
     });
 
-    updateModeBarVisibility();
+    onLanguageChanged();
 
     if (langLive) {
         langLive.textContent = `Language changed to ${targetLabel}`;
     }
 }
 
-/** Chatbot type chosen by the resident: 'context', 'ai' or 'cloud'. null until one is chosen (there is no default). */
-function getSelectedMode() {
-    const activeBtn = root.querySelector('[data-lml-mode].lml-chatbot-main__mode-btn--active');
-    const mode = activeBtn ? activeBtn.dataset.lmlMode : null;
-    return ['context', 'ai', 'cloud'].includes(mode) ? mode : null;
+/** True while the chat only holds the first assistant bubble (nothing sent yet). */
+function isChatEmpty() {
+    if (!messages) {
+        return false;
+    }
+    return !messages.querySelector('.lml-chatbot-main__message--user')
+        && messages.querySelectorAll('.lml-chatbot-main__message:not([data-lml-typing-indicator])').length <= 1;
 }
 
-/**
- * For Bikol - Iriga the message box and the send button stay off until a chatbot type is chosen.
- * English and Tagalog have no chatbot types and are never blocked.
- */
-function updateComposerAvailability() {
-    if (!composerInput) {
+/** Clickable starter questions for the chosen language; only on an empty chat. */
+function updateStarters() {
+    if (!startersEl) {
         return;
     }
-    const needsType = getSelectedLanguageCode() === 'bcl' && getSelectedMode() === null;
-    if (composerInput.dataset.lmlPlaceholder === undefined) {
-        composerInput.dataset.lmlPlaceholder = composerInput.placeholder;
-    }
-    composerInput.disabled = needsType;
-    composerInput.placeholder = needsType ? 'Choose a chatbot type first...' : composerInput.dataset.lmlPlaceholder;
-    if (sendBtn) {
-        sendBtn.disabled = needsType || askPending;
-    }
+    const questions = isChatEmpty() ? starterQuestionsFor(starterData, getSelectedLanguageCode()) : [];
+    startersEl.replaceChildren();
+    questions.forEach((question) => {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'lml-chatbot-main__starter lml-focus-ring';
+        chip.textContent = question;
+        chip.addEventListener('click', () => {
+            if (!composer || !composerInput || askPending) {
+                return;
+            }
+            composerInput.value = question;
+            composer.requestSubmit();
+        });
+        startersEl.appendChild(chip);
+    });
+    startersEl.hidden = questions.length === 0;
 }
 
-/**
- * The chatbot-type buttons and their status line belong to Bikol – Iriga only.
- * English and Tagalog keep working exactly as before, so the switch is hidden for them.
- */
-function updateModeBarVisibility() {
-    const isBikol = getSelectedLanguageCode() === 'bcl';
-    root.querySelectorAll('[data-lml-modes], [data-lml-mode-status]').forEach((el) => {
-        el.hidden = !isBikol;
-    });
-    updateComposerAvailability();
-}
-
-/** Text and icon shown under the buttons so the user knows which chatbot is answering. */
-const MODE_STATUS = {
-    none: { text: 'Choose a chatbot type to start chatting', icon: 'bi-hand-index-thumb' },
-    ai: { text: 'The chatbot is using Local Model', icon: 'bi-cpu' },
-    context: { text: 'The chatbot is using Context-based (verified datasets only, no AI)', icon: 'bi-journal-text' },
-    cloud: { text: 'The chatbot is using Cloud AI (Gemma)', icon: 'bi-cloud' },
-};
-
-/** mode = 'context' | 'ai' | 'cloud', or null to clear the choice (nothing selected). */
-function setSelectedMode(mode) {
-    root.querySelectorAll('[data-lml-mode]').forEach((btn) => {
-        const active = mode !== null && btn.dataset.lmlMode === mode;
-        btn.classList.toggle('lml-chatbot-main__mode-btn--active', active);
-        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-    const status = MODE_STATUS[mode === null ? 'none' : mode];
-    const statusEl = root.querySelector('[data-lml-mode-status]');
-    if (statusEl) {
-        statusEl.dataset.state = mode === null ? 'none' : 'selected';
-    }
-    if (status && statusEl) {
-        const textEl = statusEl.querySelector('[data-lml-mode-status-text]');
-        const iconEl = statusEl.querySelector('i');
-        if (textEl) {
-            textEl.textContent = status.text;
-        }
-        if (iconEl) {
-            iconEl.className = 'bi ' + status.icon;
+/** Re-render the starter chips and, on an empty chat, the first bubble in the chosen language. */
+function onLanguageChanged() {
+    if (isChatEmpty() && messages) {
+        const first = messages.querySelector('.lml-chatbot-main__message--assistant .lml-chatbot-main__bubble-text');
+        const greeting = greetingFor(starterData, getSelectedLanguageCode());
+        if (first && greeting) {
+            first.textContent = greeting;
         }
     }
-    updateComposerAvailability();
+    updateStarters();
 }
-
-root.querySelectorAll('[data-lml-mode]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-        setSelectedMode(btn.dataset.lmlMode);
-        if (langLive) {
-            langLive.textContent = `Chatbot changed to ${btn.textContent.trim()}`;
-        }
-    });
-});
-
-// No default and no remembered choice: every visit starts with nothing selected.
-setSelectedMode(null);
-updateModeBarVisibility();
 
 function getSelectedLanguageCode() {
     const activeBtn = root.querySelector('[data-lml-lang].lml-chatbot-main__lang-btn--active');
@@ -1847,7 +1827,6 @@ function setAskPending(pending) {
         sendBtn.classList.toggle('is-loading', pending);
         sendBtn.setAttribute('aria-label', pending ? 'Waiting for reply…' : 'Send message');
     }
-    updateComposerAvailability();
 }
 
 if (composer && composerInput) {
@@ -1857,12 +1836,6 @@ if (composer && composerInput) {
         if (!text || askPending) {
             return;
         }
-        // Bikol - Iriga: a chatbot type must be chosen first.
-        if (getSelectedLanguageCode() === 'bcl' && getSelectedMode() === null) {
-            updateComposerAvailability();
-            return;
-        }
-
         setAskPending(true);
         appendMessage('user', text);
         composerInput.value = '';
@@ -1880,7 +1853,6 @@ if (composer && composerInput) {
                 body: JSON.stringify({
                     question: text,
                     language: getSelectedLanguageCode(),
-                    mode: getSelectedLanguageCode() === 'bcl' ? getSelectedMode() : 'context',
                     conversation_id: currentConversationId,
                 }),
             });
@@ -1897,22 +1869,7 @@ if (data.language) {
 }
 
 removeTypingIndicator();
-const answerEl = appendMessage('assistant', data.answer, data.points, data.title, data.language, data.is_conversation === true);
-if (answerEl && data.mode) {
-    const bubble = answerEl.querySelector('.lml-chatbot-main__bubble');
-    const time = bubble ? bubble.querySelector('.lml-chatbot-main__bubble-time') : null;
-    if (bubble) {
-        const tag = document.createElement('span');
-        tag.className = 'lml-chatbot-main__mode-tag';
-        const modeNames = {
-            context: 'Context-based',
-            ai: 'Local Model',
-            cloud: 'Cloud AI (Gemma)',
-        };
-        tag.textContent = 'Answered by: ' + (data.answered_by || modeNames[data.mode] || 'Context-based');
-        bubble.insertBefore(tag, time);
-    }
-}
+appendMessage('assistant', data.answer, data.points, data.title, data.language, data.is_conversation === true, null, data.sections);
             await refreshConversationList();
             markConversationRowActive(currentConversationId);
         } catch (error) {
@@ -1937,6 +1894,7 @@ if (answerEl && data.mode) {
 }
 
     updateEmptyStates();
+    updateStarters();
     refreshConversationList();
 
     initChatbotNotifications(root);

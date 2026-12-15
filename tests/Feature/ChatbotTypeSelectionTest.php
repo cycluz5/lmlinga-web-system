@@ -16,8 +16,9 @@ use Tests\TestCase;
 use Tests\Support\ClientTestingErdSchema;
 
 /**
- * Bikol - Iriga has three chatbot types (Context-based, Local Model, Cloud AI) and NO default:
- * the resident must choose one before chatting. English and Tagalog have no types and are unchanged.
+ * The chatbot types (Context-based, Local Model, Cloud AI) were removed: Bikol - Iriga always runs one
+ * pipeline (health -> RAG, everything else -> Cloud Bikol). "mode" is optional and ignored, never a 422.
+ * English and Tagalog are unchanged.
  */
 class ChatbotTypeSelectionTest extends TestCase
 {
@@ -60,16 +61,11 @@ class ChatbotTypeSelectionTest extends TestCase
         config(['services.bikol_chat.enabled' => false]);
     }
 
-    private function mockRag(?string $expectedMode, string $language): void
+    private function mockRag(string $expectedMode, string $language): void
     {
         $this->mock(RagService::class, function (MockInterface $mock) use ($expectedMode, $language): void {
-            if ($expectedMode === null) {
-                $mock->shouldNotReceive('setAnswerMode');
-                $mock->shouldNotReceive('ask');
-
-                return;
-            }
-            $mock->shouldReceive('setAnswerMode')->with($expectedMode)->once();
+            // Bikol always runs the cloud pipeline internally; English and Tagalog the plain one.
+            $mock->shouldReceive('setAnswerMode')->with($expectedMode)->atLeast()->once();
             $mock->shouldReceive('deriveTopicHintFromText')->andReturn(null);
             $mock->shouldReceive('ask')->andReturn([
                 'title' => null,
@@ -81,7 +77,6 @@ class ChatbotTypeSelectionTest extends TestCase
             ]);
         });
     }
-
     /** @param array<string, mixed> $payload */
     private function askChat(array $payload)
     {
@@ -92,77 +87,89 @@ class ChatbotTypeSelectionTest extends TestCase
         ])->postJson(route('chatbot.ask'), $payload);
     }
 
-    public function test_a_bikol_message_without_a_chatbot_type_is_refused_and_nothing_is_saved(): void
+    public function test_a_bikol_message_without_a_chatbot_type_is_answered_and_saved(): void
     {
-        $this->mockRag(null, 'bcl');
+        $this->mockRag('cloud', 'bcl');
 
         $this->askChat(['question' => 'Ono ana dengue?', 'language' => 'bcl'])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['mode'])
-            ->assertJsonPath('errors.mode.0', 'Choose a chatbot type first: Context-based, Local Model or Cloud AI (Gemma).');
+            ->assertOk()
+            ->assertJsonPath('answer', 'Stub answer.');
 
-        $this->assertSame(0, DB::table('chatbot_conversations')->count());
-        $this->assertSame(0, DB::table('chatbot_messages')->count());
+        $this->assertSame(1, DB::table('chatbot_conversations')->count());
+        $this->assertSame(2, DB::table('chatbot_messages')->count());
     }
 
-    public function test_the_language_defaults_to_bikol_so_a_missing_type_is_refused_there_too(): void
+    public function test_the_language_defaults_to_bikol_and_needs_no_type(): void
     {
-        $this->mockRag(null, 'bcl');
+        $this->mockRag('cloud', 'bcl');
 
-        $this->askChat(['question' => 'Ono ana dengue?'])->assertStatus(422)->assertJsonValidationErrors(['mode']);
+        $this->askChat(['question' => 'Ono ana dengue?'])->assertOk()->assertJsonMissingValidationErrors(['mode']);
     }
 
-    public function test_an_unknown_chatbot_type_is_refused(): void
+    /** @return array<string, array{0: mixed}> */
+    public static function anythingAnOldClientSends(): array
     {
-        $this->mockRag(null, 'bcl');
-
-        $this->askChat(['question' => 'Ono ana dengue?', 'language' => 'bcl', 'mode' => 'gemma'])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['mode']);
+        return ['context' => ['context'], 'ai' => ['ai'], 'cloud' => ['cloud'], 'unknown' => ['gemma'], 'empty' => ['']];
     }
 
-    /** @return array<string, array{0: string}> */
-    public static function chatbotTypes(): array
+    #[DataProvider('anythingAnOldClientSends')]
+    public function test_a_chatbot_type_sent_by_an_old_client_is_ignored_and_never_refused(mixed $mode): void
     {
-        return ['Context-based' => ['context'], 'Local Model' => ['ai'], 'Cloud AI (Gemma)' => ['cloud']];
-    }
-
-    #[DataProvider('chatbotTypes')]
-    public function test_a_bikol_message_is_answered_in_the_chosen_type(string $mode): void
-    {
-        $this->mockRag($mode, 'bcl');
+        $this->mockRag('cloud', 'bcl');
 
         $this->askChat(['question' => 'Ono ana dengue?', 'language' => 'bcl', 'mode' => $mode])
             ->assertOk()
-            ->assertJsonPath('mode', $mode)
-            ->assertJsonPath('answer', 'Stub answer.');
+            ->assertJsonPath('answer', 'Stub answer.')
+            ->assertJsonPath('mode', 'cloud');
 
         $this->assertSame(1, DB::table('chatbot_conversations')->count());
     }
 
-    #[DataProvider('chatbotTypes')]
-    public function test_english_and_tagalog_need_no_type_and_always_use_the_plain_pipeline(string $ignoredMode): void
+    #[DataProvider('anythingAnOldClientSends')]
+    public function test_english_and_tagalog_need_no_type_and_always_use_the_plain_pipeline(mixed $ignoredMode): void
     {
         foreach (['en', 'tl'] as $language) {
             $this->mockRag('context', $language);
 
-            // no type at all
-            $this->askChat(['question' => 'What is dengue?', 'language' => $language])
-                ->assertOk()
-                ->assertJsonPath('mode', 'context');
+            $payload = ['question' => 'What is dengue?', 'language' => $language];
+            $this->askChat($payload)->assertOk()->assertJsonPath('mode', 'context');
+            $this->askChat($payload + ['mode' => $ignoredMode])->assertOk()->assertJsonPath('mode', 'context');
         }
     }
 
-    public function test_english_ignores_a_type_that_was_sent(): void
+    public function test_the_json_keeps_answer_points_title_and_adds_sections(): void
     {
-        $this->mockRag('context', 'en');
+        $this->mock(RagService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('setAnswerMode')->with('context');
+            $mock->shouldReceive('deriveTopicHintFromText')->andReturn(null);
+            $mock->shouldReceive('ask')->andReturn([
+                'title' => 'Dengue',
+                'answer' => 'Intro.',
+                'points' => ['Fever', 'Rest'],
+                'sections' => [['heading' => 'Symptoms', 'points' => ['Fever']], ['heading' => 'Treatment', 'points' => ['Rest']]],
+                'sources' => ['dengue.txt'],
+                'language' => 'en',
+                'is_conversation' => false,
+            ]);
+        });
 
-        $this->askChat(['question' => 'What is dengue?', 'language' => 'en', 'mode' => 'cloud'])
+        $this->askChat(['question' => 'What is dengue?', 'language' => 'en'])
             ->assertOk()
-            ->assertJsonPath('mode', 'context');
-    }
+            ->assertJsonPath('title', 'Dengue')
+            ->assertJsonPath('answer', 'Intro.')
+            ->assertJsonPath('points', ['Fever', 'Rest'])
+            ->assertJsonPath('sections.0.heading', 'Symptoms')
+            ->assertJsonPath('sections.1.points.0', 'Rest');
 
-    public function test_the_chat_page_has_one_switch_with_three_usable_buttons_and_nothing_selected(): void
+        // a result without sections (small talk) still answers, with an empty list
+        $this->mock(RagService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('setAnswerMode');
+            $mock->shouldReceive('deriveTopicHintFromText')->andReturn(null);
+            $mock->shouldReceive('ask')->andReturn(['title' => null, 'answer' => 'Hi', 'points' => [], 'sources' => [], 'language' => 'en']);
+        });
+        $this->askChat(['question' => 'Hello there', 'language' => 'en'])->assertOk()->assertJsonPath('sections', []);
+    }
+    public function test_the_chat_page_has_no_chatbot_type_selector_and_has_starter_questions(): void
     {
         ClientTestingErdSchema::ensure();
 
@@ -183,20 +190,13 @@ class ChatbotTypeSelectionTest extends TestCase
             ResidentAuthenticator::SESSION_LOGIN_ESTABLISHED => true,
         ])->get(route('chatbot.main'))->assertOk()->getContent();
 
-        // exactly one switch (the merge of two branches had left two of them)
-        $this->assertSame(1, substr_count($html, 'data-lml-modes'));
-        $this->assertSame(1, preg_match_all('/data-lml-mode-status(?!-)/', $html), 'one status line');
+        $this->assertStringNotContainsString('data-lml-modes', $html);
+        $this->assertStringNotContainsString('data-lml-mode', $html);
+        $this->assertStringNotContainsString('Choose a chatbot type', $html);
 
-        preg_match_all('/<button[^>]*data-lml-mode="(context|ai|cloud)"[^>]*>/s', $html, $buttons);
-        $this->assertSame(['context', 'ai', 'cloud'], $buttons[1]);
-
-        foreach ($buttons[0] as $tag) {
-            $this->assertStringNotContainsString('disabled', $tag, 'every chatbot type can be chosen');
-            $this->assertStringNotContainsString('mode-btn--active', $tag, 'nothing is selected at the start');
-            $this->assertStringContainsString('aria-pressed="false"', $tag);
-        }
-
-        $this->assertStringContainsString('Choose a chatbot type to start chatting', $html);
-        $this->assertStringNotContainsString('Not available', $html);
+        $this->assertStringContainsString('data-lml-starters', $html);
+        $this->assertStringContainsString('data-lml-starter-data=', $html);
+        // the curated Bikol question is embedded (JSON is HTML-escaped inside the attribute)
+        $this->assertStringContainsString('Ono tabi a family planning?', $html);
     }
 }
