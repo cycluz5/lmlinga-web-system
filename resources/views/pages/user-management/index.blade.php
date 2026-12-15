@@ -148,6 +148,8 @@
                         :status="$worker['status']"
                         :photo="$worker['photo'] ?? null"
                         :temp-password-state="(string) ($worker['temp_password_state'] ?? 'none')"
+                        :deactivated-reason="(string) ($worker['deactivated_reason'] ?? '')"
+                        :deletable="(bool) ($worker['deletable'] ?? false)"
                     />
                 @endforeach
             </div>
@@ -216,16 +218,30 @@
                         </select>
                         <i class="bi bi-chevron-down lml-ra-toolbar__select-icon" aria-hidden="true"></i>
                     </div>
+                    <div class="lml-ra-toolbar__zone">
+                        <label class="visually-hidden" for="lml-ra-status">Account status</label>
+                        <select
+                            id="lml-ra-status"
+                            class="lml-ra-toolbar__select"
+                            data-resident-status-filter
+                        >
+                            <option value="all" selected>All Statuses</option>
+                            <option value="active">Active</option>
+                            <option value="disabled">Disabled</option>
+                        </select>
+                        <i class="bi bi-chevron-down lml-ra-toolbar__select-icon" aria-hidden="true"></i>
+                    </div>
                 </div>
             </div>
 
             <div class="lml-ra-table-wrap" data-resident-table-wrap>
                 <table class="lml-ra-table">
-                    <caption class="visually-hidden">Resident accounts by name, zone, and email address</caption>
+                    <caption class="visually-hidden">Resident accounts by name, zone, email address, and status</caption>
                     <colgroup>
                         <col class="lml-ra-table__col--name">
                         <col class="lml-ra-table__col--zone">
                         <col class="lml-ra-table__col--email">
+                        <col class="lml-ra-table__col--status">
                         <col class="lml-ra-table__col--actions">
                     </colgroup>
                     <thead>
@@ -233,6 +249,7 @@
                             <th scope="col" class="lml-ra-table__th lml-ra-table__th--name">Name</th>
                             <th scope="col" class="lml-ra-table__th lml-ra-table__th--zone">Zone</th>
                             <th scope="col" class="lml-ra-table__th lml-ra-table__th--email">Email Address</th>
+                            <th scope="col" class="lml-ra-table__th lml-ra-table__th--status">Status</th>
                             <th scope="col" class="lml-ra-table__th lml-ra-table__th--actions">Actions</th>
                         </tr>
                     </thead>
@@ -246,10 +263,12 @@
                                 :last-name="$resident['last_name'] ?? ''"
                                 :zone="$resident['zone']"
                                 :email="$resident['email'] ?? ''"
+                                :status="$resident['status'] ?? 'Active'"
+                                :status-label="$resident['status_label'] ?? ''"
                             />
                         @empty
                             <tr class="lml-ra-table__empty-row" data-resident-seed-empty>
-                                <td colspan="4">No resident accounts are available.</td>
+                                <td colspan="5">No resident accounts are available.</td>
                             </tr>
                         @endforelse
                     </tbody>

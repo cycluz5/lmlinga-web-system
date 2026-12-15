@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Mail\StaffAccountCredentialsMail;
 use App\Models\User;
 use App\Models\WorkerAppointment;
+use App\Support\AccountDisableReason;
+use App\Support\StaffAccountActivity;
 use App\Support\StaffAccountStatus;
 use App\Support\StaffProfilePhotoStorage;
 use App\Support\LoginAttemptLockout;
@@ -49,12 +51,8 @@ final class HealthWorkerAccountService
         $plain = TemporaryPassword::generate();
 
         $created = DB::transaction(function () use ($data, $plain): User {
-            $status = StaffAccountStatus::normalize($data['status'] ?? null);
-            if ($status === null) {
-                throw ValidationException::withMessages([
-                    'status' => 'Invalid account status.',
-                ]);
-            }
+            // A new account always starts Active; it is deactivated later with a reason.
+            $status = StaffAccountStatus::ACTIVE;
 
             $role = StaffRole::normalize($data['role'] ?? null);
             if ($role === null) {
@@ -276,6 +274,13 @@ final class HealthWorkerAccountService
 
             $this->assertMayLoseActiveAdmin($user, $status, $role);
 
+            $wasActive = $user->isActive();
+            if ($status === StaffAccountStatus::ACTIVE && $user->isDeactivatedAsDeceased()) {
+                throw ValidationException::withMessages([
+                    'hw_status' => 'This account is deactivated and cannot be set to Active here. Use Activate on the view page to restore it.',
+                ]);
+            }
+
             $profile = [
                 'first_name' => $data['hw_first_name'],
                 'middle_name' => $data['hw_middle_name'] ?? null,
@@ -299,6 +304,13 @@ final class HealthWorkerAccountService
             ];
 
             $user->fill($profile);
+
+            // Keep the deactivation bookkeeping consistent when the edit form flips the status.
+            if ($status === StaffAccountStatus::ACTIVE && ! $wasActive) {
+                $user->forceFill($this->deactivationColumns($user, null, null, null));
+            } elseif ($status === StaffAccountStatus::INACTIVE && $wasActive) {
+                $user->forceFill($this->deactivationColumns($user, now(), AccountDisableReason::ADMIN, $this->actingAdminId()));
+            }
 
             $previousPhotoPath = $user->photo_path;
             $storedPhotoPath = $this->applyProfilePhoto($user, $data);
@@ -342,11 +354,18 @@ final class HealthWorkerAccountService
      * Deactivate TARGET account login access (status → Suspended/Inactive).
      * Never hard-deletes rows. Never logs out the ACTOR Admin session.
      */
-    public function deactivateAccount(User $target): User
+    public function deactivateAccount(User $target, ?string $reason = null, ?int $actorId = null): User
     {
-        $actorId = $this->actingAdminId();
+        if ($reason !== null && ! in_array($reason, AccountDisableReason::forStaff(), true)) {
+            throw ValidationException::withMessages([
+                'reason' => 'Choose a valid reason for deactivating this account.',
+            ]);
+        }
 
-        return DB::transaction(function () use ($target, $actorId): User {
+        $actorId ??= $this->actingAdminId();
+        $reason ??= AccountDisableReason::ADMIN;
+
+        return DB::transaction(function () use ($target, $actorId, $reason): User {
             /** @var User $locked */
             $locked = User::query()
                 ->whereKey($target->getKey())
@@ -367,10 +386,18 @@ final class HealthWorkerAccountService
             }
 
             if (StaffAccountStatus::normalize($locked->status) === StaffAccountStatus::INACTIVE) {
+                // Already inactive: the reason can be changed, except "deceased" is never downgraded.
+                $current = $locked->deactivatedReason();
+                if ($current !== AccountDisableReason::DECEASED && $current !== $reason) {
+                    $locked->deactivate($reason, $actorId);
+                    $this->logDisabled($locked, $reason, $actorId);
+                }
+
                 return $locked->fresh(['currentAppointment']) ?? $locked;
             }
 
-            $locked->deactivate();
+            $locked->deactivate($reason, $actorId);
+            $this->logDisabled($locked, $reason, $actorId);
 
             return $locked->fresh(['currentAppointment']) ?? $locked;
         });
@@ -400,10 +427,42 @@ final class HealthWorkerAccountService
                 return $locked->fresh(['currentAppointment']) ?? $locked;
             }
 
+            $previousReason = $locked->deactivatedReason();
             $locked->activate();
+
+            Log::info('account.restored', [
+                'account' => 'staff',
+                'id' => $locked->getKey(),
+                'previous_reason' => $previousReason,
+                'actor_id' => $this->actingAdminId(),
+            ]);
 
             return $locked->fresh(['currentAppointment']) ?? $locked;
         });
+    }
+
+    /**
+     * @return array<string, mixed> deactivated_* values for the columns the staff table actually has
+     */
+    private function deactivationColumns(User $user, mixed $at, ?string $reason, mixed $by): array
+    {
+        $values = ['deactivated_at' => $at, 'deactivated_reason' => $reason, 'deactivated_by' => $by];
+
+        return array_filter(
+            $values,
+            static fn (string $column): bool => Schema::hasColumn($user->getTable(), $column),
+            ARRAY_FILTER_USE_KEY,
+        );
+    }
+
+    private function logDisabled(User $target, string $reason, ?int $actorId): void
+    {
+        Log::info('account.disabled', [
+            'account' => 'staff',
+            'id' => $target->getKey(),
+            'reason' => $reason,
+            'actor_id' => $actorId,
+        ]);
     }
 
     /**
@@ -447,6 +506,12 @@ final class HealthWorkerAccountService
 
             if ($locked->isDeleted()) {
                 return $locked;
+            }
+
+            if (! StaffAccountActivity::isDeletable($locked)) {
+                throw ValidationException::withMessages([
+                    'hw_status' => StaffAccountActivity::NOT_DELETABLE_MESSAGE,
+                ]);
             }
 
             $this->closeOpenAppointments($locked);

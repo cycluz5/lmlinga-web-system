@@ -59,6 +59,22 @@
         >
             @csrf
 
+            <fieldset class="lml-ra-modal__reason" data-hw-deactivate-reasons>
+                <legend class="lml-ra-modal__reason-legend">Reason (required)</legend>
+                <label class="lml-ra-modal__reason-option">
+                    <input type="radio" name="reason" value="ended_service" required data-hw-deactivate-reason-input>
+                    <span>Ended service / resigned</span>
+                </label>
+                <label class="lml-ra-modal__reason-option">
+                    <input type="radio" name="reason" value="deceased" required data-hw-deactivate-reason-input>
+                    <span>Account owner is deceased</span>
+                </label>
+                <label class="lml-ra-modal__reason-option">
+                    <input type="radio" name="reason" value="admin" required data-hw-deactivate-reason-input>
+                    <span>Other</span>
+                </label>
+            </fieldset>
+
             <button
                 type="button"
                 class="lml-ra-modal__btn lml-ra-modal__btn--cancel lml-focus-ring"

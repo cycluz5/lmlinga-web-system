@@ -14,6 +14,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class EnsureResidentChatbotAccount
 {
+    public const UNAVAILABLE_MESSAGE = 'This account is no longer available. Please contact the health center.';
+
     public function handle(Request $request, Closure $next): Response
     {
         $accountId = $request->session()->get(ResidentAuthenticator::SESSION_ACCOUNT_ID);
@@ -28,6 +30,15 @@ class EnsureResidentChatbotAccount
             ResidentAuthenticator::clearSession();
 
             return redirect()->route('chatbot.login');
+        }
+
+        // A disabled account is cut off on its next request, with wording that gives no reason.
+        if ($account->isDisabled()) {
+            ResidentAuthenticator::clearSession();
+
+            return redirect()
+                ->route('chatbot.login')
+                ->withErrors(['email' => self::UNAVAILABLE_MESSAGE]);
         }
 
         // A temporary password that expired during a live session ends the session.

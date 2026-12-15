@@ -108,6 +108,9 @@ final class HealthWorkerUiCatalog
             'zone' => $zoneDisplay,
             'status' => StaffAccountStatus::normalize($user->status) ?? '',
             'photo' => $user->profilePhotoUrl(),
+            'deactivated_reason' => $user->deactivatedReason() ?? '',
+            'deactivated_reason_label' => AccountDisableReason::staffLabel($user->deactivatedReason()),
+            'deactivated_at' => $user->getAttribute('deactivated_at')?->format('M j, Y') ?? '',
             'first_name' => (string) ($user->first_name ?? ''),
             'last_name' => (string) ($user->last_name ?? ''),
             'middle_name' => (string) ($user->middle_name ?? ''),
@@ -134,6 +137,8 @@ final class HealthWorkerUiCatalog
             'username' => (string) ($user->username ?? ''),
             'source' => 'database',
             'temp_password_state' => $user->temporaryPasswordState(),
+            // Cheap for everyone who already signed in (no temporary password left): no queries run.
+            'deletable' => StaffAccountActivity::isDeletable($user),
             'temp_password_expires_at' => $user->temp_password_expires_at?->format('M j, Y g:i A') ?? '',
         ];
     }

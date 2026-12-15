@@ -501,6 +501,7 @@ function initHealthWorkerDeactivateModal(root) {
     const panel = root.querySelector('[data-hw-deactivate-panel]');
     const form = root.querySelector('[data-hw-deactivate-form]');
     const nameTarget = modal?.querySelector('[data-hw-deactivate-name-label]');
+    const titleTarget = modal?.querySelector('#lml-hw-deactivate-title');
     const confirmBtn = root.querySelector('[data-hw-deactivate-confirm]');
     const backdrop = root.querySelector('[data-hw-deactivate-backdrop]');
     const cancelButtons = Array.from(root.querySelectorAll('[data-hw-deactivate-cancel]'));
@@ -540,6 +541,18 @@ function initHealthWorkerDeactivateModal(root) {
         form.action = `${form.dataset.hwDeactivateBase || '/user-management/health-workers'}/${encodeURIComponent(workerId)}/deactivate`;
         if (nameTarget) {
             nameTarget.textContent = workerName;
+        }
+
+        // No default: the admin must pick a reason every time.
+        form.querySelectorAll('[data-hw-deactivate-reason-input]').forEach((input) => {
+            input.checked = false;
+        });
+        const isChange = trigger.dataset.hwDeactivateChange === '1';
+        if (titleTarget) {
+            titleTarget.textContent = isChange ? 'Change Reason' : 'Deactivate Account Access?';
+        }
+        if (confirmBtn) {
+            confirmBtn.textContent = isChange ? 'Save reason' : 'Deactivate Account';
         }
         void ensureFormCsrfToken(form, doc);
 

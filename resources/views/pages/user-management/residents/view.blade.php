@@ -7,6 +7,8 @@
 
 @php
     $resident = $demoResident ?? null;
+    $isDisabled = ($resident['status'] ?? 'Active') === 'Disabled';
+    $chipModifier = ! $isDisabled ? 'active' : (($resident['disabled_reason'] ?? '') === 'deceased' ? 'deceased' : 'disabled');
 @endphp
 
 @section('content')
@@ -62,6 +64,61 @@
                         <dd>{{ $resident['zone'] ?? '—' }}</dd>
                     </div>
                 </dl>
+
+                <section class="lml-ra-account" aria-labelledby="lml-ra-account-title">
+                    <div class="lml-ra-account__head">
+                        <h2 id="lml-ra-account-title" class="lml-ra-account__title">Account status</h2>
+                        <span class="lml-ra-status lml-ra-status--{{ $chipModifier }}">{{ $resident['status_label'] ?? 'Active' }}</span>
+                    </div>
+
+                    @if ($isDisabled)
+                        <p class="lml-ra-account__meta">
+                            Disabled on {{ $resident['disabled_at'] ?? '—' }}@if (! empty($resident['disabled_reason_label'])) ({{ $resident['disabled_reason_label'] }})@endif.
+                        </p>
+                    @endif
+
+                    @if ($errors->has('restore'))
+                        <p class="lml-ra-account__error" role="alert">{{ $errors->first('restore') }}</p>
+                    @endif
+                    @if ($errors->has('reason') || $errors->has('note'))
+                        <p class="lml-ra-account__error" role="alert">{{ $errors->first('reason') ?: $errors->first('note') }}</p>
+                    @endif
+
+                    @if ($isDisabled)
+                        <form
+                            method="post"
+                            action="{{ route('user-management.residents.restore', ['id' => $resident['id']]) }}"
+                            class="lml-ra-account__restore"
+                        >
+                            @csrf
+                            <button type="submit" class="lml-ra-view__btn lml-ra-view__btn--back lml-focus-ring">
+                                Restore account
+                            </button>
+                        </form>
+                    @else
+                        <details class="lml-ra-account__disclosure">
+                            <summary class="lml-ra-view__btn lml-ra-view__btn--exit lml-focus-ring">Disable account</summary>
+                            <form
+                                method="post"
+                                action="{{ route('user-management.residents.disable', ['id' => $resident['id']]) }}"
+                                class="lml-ra-account__form"
+                            >
+                                @csrf
+                                <label for="lml-ra-disable-reason">Reason</label>
+                                <select id="lml-ra-disable-reason" name="reason" required>
+                                    <option value="deceased">Account owner is deceased</option>
+                                    <option value="admin">Other / admin decision</option>
+                                </select>
+                                <label for="lml-ra-disable-note">Note (optional)</label>
+                                <textarea id="lml-ra-disable-note" name="note" rows="2" maxlength="255"></textarea>
+                                <p class="lml-ra-account__meta">The resident will no longer be able to log in or receive notifications.</p>
+                                <button type="submit" class="lml-ra-view__btn lml-ra-view__btn--exit lml-focus-ring">
+                                    Disable account
+                                </button>
+                            </form>
+                        </details>
+                    @endif
+                </section>
             @endif
 
             <div class="lml-ra-view__actions">

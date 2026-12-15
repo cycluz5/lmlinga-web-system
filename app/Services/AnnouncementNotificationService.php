@@ -133,6 +133,7 @@ final class AnnouncementNotificationService
         }
 
         $accounts = ResidentAccount::query()
+            ->enabled()
             ->whereIn('resident_id', $householdResidentKeys->all())
             ->orderBy($accountKey)
             ->get();

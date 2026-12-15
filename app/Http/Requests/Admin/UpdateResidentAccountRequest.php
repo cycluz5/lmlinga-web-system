@@ -25,7 +25,7 @@ class UpdateResidentAccountRequest extends FormRequest
 
         return [
             'first_name' => ['required', 'string', 'max:100'],
-            'middle_name' => ['nullable', 'string', 'max:100'],
+            'middle_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],
             'zone' => ['required', 'string', 'in:'.implode(',', DemoResidentAccounts::ALLOWED_ZONES)],
             'email' => [

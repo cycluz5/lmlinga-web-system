@@ -2,7 +2,7 @@
     Health Worker card — User Management grid item.
     Overflow View/Edit navigate to dedicated pages.
     Deactivate is shown only for eligible active non-admin accounts.
-    Delete is shown for eligible active or inactive non-admin accounts.
+    Delete is shown only for never-used accounts (see StaffAccountActivity).
 --}}
 @props([
     'id' => '',
@@ -12,6 +12,8 @@
     'status' => '',
     'photo' => null,
     'tempPasswordState' => 'none',
+    'deactivatedReason' => '',
+    'deletable' => false,
 ])
 
 @php
@@ -27,6 +29,8 @@
     $statusLabel = $statusNormalized ?? '—';
     $isActive = $statusNormalized === \App\Support\StaffAccountStatus::ACTIVE;
     $isInactive = $statusNormalized === \App\Support\StaffAccountStatus::INACTIVE;
+    $isDeceased = $isInactive && $deactivatedReason === \App\Support\AccountDisableReason::DECEASED;
+    $isEndedService = $isInactive && $deactivatedReason === \App\Support\AccountDisableReason::ENDED_SERVICE;
     $numericWorkerId = preg_match('/^[0-9]+$/', $workerId) === 1 ? $workerId : '';
     $roleMachine = \App\Support\StaffRole::normalize(is_string($role) ? $role : null);
     $authId = auth()->id();
@@ -41,7 +45,8 @@
     $canDelete = $numericWorkerId !== ''
         && $roleMachine !== \App\Support\StaffRole::ADMIN
         && $authId !== null
-        && (int) $numericWorkerId !== (int) $authId;
+        && (int) $numericWorkerId !== (int) $authId
+        && (bool) $deletable;
     $workerViewUrl = $numericWorkerId !== ''
         ? route('user-management.health-workers.view', ['id' => $numericWorkerId])
         : '';
@@ -206,9 +211,11 @@
             <dd @class([
                 'lml-hw-card__status',
                 'lml-hw-card__status--active' => $isActive,
-                'lml-hw-card__status--inactive' => $isInactive,
+                'lml-hw-card__status--inactive' => $isInactive && ! $isDeceased && ! $isEndedService,
+                'lml-hw-card__status--ended' => $isEndedService,
+                'lml-hw-card__status--deceased' => $isDeceased,
             ])>
-                {{ $statusLabel }}
+                {{ $isDeceased ? 'Inactive — Deceased' : ($isEndedService ? 'Inactive — Ended service' : $statusLabel) }}
             </dd>
         </div>
         @if ($tempPasswordState === 'pending' || $tempPasswordState === 'expired')

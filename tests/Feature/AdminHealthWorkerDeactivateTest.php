@@ -33,7 +33,7 @@ class AdminHealthWorkerDeactivateTest extends TestCase
 
         $this->actingAsAdminSession();
         $this->from(route('user-management.index'))
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]), ['reason' => 'admin'])
             ->assertRedirect(route('user-management.index', ['tab' => 'workers']))
             ->assertSessionHas('status');
 
@@ -107,7 +107,7 @@ class AdminHealthWorkerDeactivateTest extends TestCase
         $tokenBefore = session()->token();
 
         $response = $this->from(route('user-management.index'))
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]));
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]), ['reason' => 'admin']);
 
         $response->assertRedirect(route('user-management.index', ['tab' => 'workers']));
         $response->assertStatus(302);
@@ -148,7 +148,7 @@ class AdminHealthWorkerDeactivateTest extends TestCase
         $tokenBefore = session()->token();
 
         $this->from(route('user-management.index'))
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]), ['reason' => 'admin'])
             ->assertRedirect(route('user-management.index', ['tab' => 'workers']));
         $this->assertAuthenticatedAs($admin);
         $this->assertSame($tokenBefore, session()->token());
@@ -184,7 +184,7 @@ class AdminHealthWorkerDeactivateTest extends TestCase
 
         $this->actingAsAdminSession();
         $this->from(route('user-management.index'))
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $target->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $target->id]), ['reason' => 'admin'])
             ->assertRedirect()
             ->assertSessionHasErrors('hw_status');
 
@@ -229,7 +229,7 @@ class AdminHealthWorkerDeactivateTest extends TestCase
         $admin = $this->actingAsAdminSession();
 
         $this->from(route('user-management.index'))
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $admin->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $admin->id]), ['reason' => 'admin'])
             ->assertRedirect()
             ->assertSessionHasErrors('hw_status');
 
@@ -249,7 +249,7 @@ class AdminHealthWorkerDeactivateTest extends TestCase
             'username' => 'actor.bhw',
         ]);
 
-        $this->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]))
+        $this->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]), ['reason' => 'admin'])
             ->assertForbidden();
 
         $this->assertSame(StaffAccountStatus::ACTIVE, StaffAccountStatus::normalize($worker->fresh()->status));
@@ -265,7 +265,7 @@ class AdminHealthWorkerDeactivateTest extends TestCase
         $this->app['auth']->logout();
         $this->flushSession();
 
-        $this->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]))
+        $this->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]), ['reason' => 'admin'])
             ->assertRedirect(route('login'));
 
         $this->assertSame(StaffAccountStatus::ACTIVE, StaffAccountStatus::normalize($worker->fresh()->status));
@@ -282,7 +282,7 @@ class AdminHealthWorkerDeactivateTest extends TestCase
         $before = User::query()->count();
 
         $this->actingAsAdminSession();
-        $this->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]))
+        $this->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]), ['reason' => 'admin'])
             ->assertRedirect(route('user-management.index', ['tab' => 'workers']))
             ->assertSessionHas('status');
 
@@ -328,7 +328,7 @@ class AdminHealthWorkerDeactivateTest extends TestCase
         $before = (int) DB::table('user_management')->count();
         $appointmentsBefore = (int) DB::table('worker_appointments')->where('user_id', $worker->getKey())->count();
 
-        $this->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->getKey()]))
+        $this->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->getKey()]), ['reason' => 'admin'])
             ->assertRedirect(route('user-management.index', ['tab' => 'workers']));
 
         $this->assertSame($before, (int) DB::table('user_management')->count());
@@ -356,7 +356,7 @@ class AdminHealthWorkerDeactivateTest extends TestCase
         $tokenBefore = session()->token();
 
         $this->from(route('user-management.index'))
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->getKey()]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->getKey()]), ['reason' => 'admin'])
             ->assertRedirect(route('user-management.index', ['tab' => 'workers']));
 
         $this->assertAuthenticatedAs($admin);

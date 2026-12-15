@@ -46,6 +46,11 @@ class ResidentRegistrationController extends Controller
             return $this->createAccount($request, $validated);
         }
 
+        // A disabled account behaves like an already-registered email: nothing is created, sent or reissued.
+        if ($existing->isDisabled()) {
+            return $this->neutral();
+        }
+
         // Registered with a normal password, or the temporary password is still valid: do nothing.
         if (! $existing->temporaryPasswordExpired()) {
             return $this->neutral();

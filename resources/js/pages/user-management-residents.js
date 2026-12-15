@@ -10,7 +10,7 @@ function normalizeQuery(value) {
     return (value || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-function rowMatches(row, query, zone) {
+function rowMatches(row, query, zone, status = 'all') {
     const fullName = (row.dataset.residentName || '').toLowerCase();
     const firstName = (row.dataset.residentFirst || '').toLowerCase();
     const middleName = (row.dataset.residentMiddle || '').toLowerCase();
@@ -27,8 +27,9 @@ function rowMatches(row, query, zone) {
         || email.includes(query)
         || rowZoneLower.includes(query);
     const matchesZone = zone === 'all' || rowZone === zone;
+    const matchesStatus = status === 'all' || (row.dataset.residentStatus || 'active') === status;
 
-    return matchesSearch && matchesZone;
+    return matchesSearch && matchesZone && matchesStatus;
 }
 
 function getMatchingRows(root) {
@@ -37,9 +38,10 @@ function getMatchingRows(root) {
     const query = normalizeQuery(searchInput?.value || '');
     const zoneValue = zoneSelect?.value || 'all';
     const zone = !zoneValue || zoneValue === 'all' ? 'all' : zoneValue;
+    const status = root.querySelector('[data-resident-status-filter]')?.value || 'all';
 
     return Array.from(root.querySelectorAll('[data-resident-row]'))
-        .filter((row) => rowMatches(row, query, zone));
+        .filter((row) => rowMatches(row, query, zone, status));
 }
 
 function readPersistedState() {
@@ -63,6 +65,7 @@ function persistState(root, page) {
             page,
             search: searchInput?.value || '',
             zone: zoneSelect?.value || 'all',
+            status: root.querySelector('[data-resident-status-filter]')?.value || 'all',
         }));
     } catch {
         // Ignore storage failures.
@@ -321,6 +324,10 @@ function restorePersistedFilters(root) {
     if (zoneSelect && typeof saved.zone === 'string') {
         zoneSelect.value = saved.zone || 'all';
     }
+    const statusSelect = root.querySelector('[data-resident-status-filter]');
+    if (statusSelect && ['all', 'active', 'disabled'].includes(saved.status)) {
+        statusSelect.value = saved.status;
+    }
 
     const page = Number(saved.page || 1);
     return Number.isFinite(page) && page > 0 ? page : 1;
@@ -341,6 +348,10 @@ function initResidentManagement(root) {
     });
 
     zoneSelect?.addEventListener('change', () => {
+        applyResidentList(root, { resetPage: true });
+    });
+
+    root.querySelector('[data-resident-status-filter]')?.addEventListener('change', () => {
         applyResidentList(root, { resetPage: true });
     });
 

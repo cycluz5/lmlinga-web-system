@@ -388,7 +388,7 @@ class AdminHealthWorkerMultipleAssignedZonesTest extends TestCase
         $this->assertSame(2, $pivotBefore);
 
         $this->actingAsAdminSession()
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]), ['reason' => 'admin'])
             ->assertRedirect();
 
         $fresh = $worker->fresh(['currentAppointment']);

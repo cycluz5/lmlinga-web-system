@@ -93,6 +93,10 @@ final class ClientTestingErdSchema
             $table->boolean('must_change_password')->nullable()->default(false);
             $table->timestamp('temp_password_issued_at')->nullable();
             $table->timestamp('temp_password_expires_at')->nullable();
+            $table->timestamp('disabled_at')->nullable();
+            $table->string('disabled_reason', 30)->nullable();
+            $table->unsignedBigInteger('disabled_by')->nullable();
+            $table->string('disabled_note', 255)->nullable();
             $table->timestamps();
         });
     }
@@ -151,6 +155,9 @@ final class ClientTestingErdSchema
             $table->unsignedBigInteger('created_by')->nullable();
             $table->timestamp('email_verified_at')->nullable();
             $table->timestamp('deleted_at')->nullable();
+            $table->timestamp('deactivated_at')->nullable();
+            $table->string('deactivated_reason', 30)->nullable();
+            $table->unsignedBigInteger('deactivated_by')->nullable();
             $table->rememberToken();
             $table->timestamps();
         });

@@ -66,6 +66,9 @@
             $statusLabel = $statusNormalized ?? '—';
             $isActive = $statusNormalized === \App\Support\StaffAccountStatus::ACTIVE;
             $isInactive = $statusNormalized === \App\Support\StaffAccountStatus::INACTIVE;
+            $isDeceased = $isInactive && ($worker['deactivated_reason'] ?? '') === \App\Support\AccountDisableReason::DECEASED;
+            $isEndedService = $isInactive && ($worker['deactivated_reason'] ?? '') === \App\Support\AccountDisableReason::ENDED_SERVICE;
+            $statusChipLabel = $isDeceased ? 'Inactive — Deceased' : ($isEndedService ? 'Inactive — Ended service' : $statusLabel);
             $fullName = trim(implode(' ', array_filter([
                 $worker['first_name'] ?? null,
                 $worker['middle_name'] ?? null,
@@ -82,6 +85,12 @@
                 && $authId !== null
                 && (int) $worker['id'] !== (int) $authId
                 && preg_match('/^[0-9]+$/', (string) $worker['id']) === 1;
+            // Inactive accounts keep a small Change reason action (deceased is final).
+            $canChangeReason = ($isInactive && ! $isDeceased)
+                && $roleMachine !== \App\Support\StaffRole::ADMIN
+                && $authId !== null
+                && (int) $worker['id'] !== (int) $authId
+                && preg_match('/^[0-9]+$/', (string) $worker['id']) === 1;
             $canSendTempPassword = $isActive
                 && $authId !== null
                 && (int) $worker['id'] !== (int) $authId
@@ -93,6 +102,7 @@
                 && $authId !== null
                 && (int) $worker['id'] !== (int) $authId
                 && preg_match('/^[0-9]+$/', (string) $worker['id']) === 1;
+            $deleteOffered = $canDelete && (bool) ($worker['deletable'] ?? false);
         @endphp
 
         <div class="lml-hw-view" data-lml-hw-view>
@@ -304,11 +314,18 @@
                                     @class([
                                         'lml-hw-view__status',
                                         'lml-hw-view__status--active' => $isActive,
-                                        'lml-hw-view__status--inactive' => $isInactive,
+                                        'lml-hw-view__status--inactive' => $isInactive && ! $isDeceased && ! $isEndedService,
+                                        'lml-hw-view__status--ended' => $isEndedService,
+                                        'lml-hw-view__status--deceased' => $isDeceased,
                                     ])
                                 >
-                                    {{ $statusLabel }}
+                                    {{ $statusChipLabel }}
                                 </span>
+                                @if ($isInactive && ($worker['deactivated_at'] ?? '') !== '')
+                                    <p class="lml-hw-view__deactivated-note" data-hw-deactivated-note>
+                                        Deactivated on {{ $worker['deactivated_at'] }}@if (($worker['deactivated_reason_label'] ?? '') !== '') ({{ $worker['deactivated_reason_label'] }})@endif
+                                    </p>
+                                @endif
                             </dd>
                         </div>
                     </dl>
@@ -321,7 +338,7 @@
                     @enderror
                 </div>
 
-                <div class="lml-hw-view__actions">
+                <div class="lml-hw-view__actions lml-hw-view__actions--main">
                     <a
                         href="{{ route('user-management.health-workers.edit', ['id' => $worker['id']]) }}"
                         class="lml-hw-view__btn lml-hw-view__btn--edit lml-focus-ring"
@@ -330,52 +347,80 @@
                         Edit Account Details
                     </a>
                     @if ($canSendTempPassword)
-                        @include('pages.user-management.partials.temp-password-button', ['worker' => $worker, 'buttonClass' => 'lml-hw-view__btn lml-hw-view__btn--edit lml-focus-ring'])
-                    @endif
-                    @if ($canDeactivate)
-                        <button
-                            type="button"
-                            class="lml-hw-view__btn lml-hw-view__btn--deactivate lml-focus-ring"
-                            data-hw-deactivate
-                            data-hw-deactivate-id="{{ \App\Support\OpaqueId::forUrl('w', (string) $worker['id']) }}"
-                            data-hw-deactivate-name="{{ $fullName !== '' ? $fullName : ($worker['name'] ?? 'this health worker') }}"
-                        >
-                            Deactivate Account
-                        </button>
-                    @endif
-                    @if ($canActivate)
-                        <form
-                            method="post"
-                            action="{{ route('user-management.health-workers.activate', ['id' => $worker['id']]) }}"
-                        >
-                            @csrf
-                            <button
-                                type="submit"
-                                class="lml-hw-view__btn lml-hw-view__btn--activate lml-focus-ring"
-                                data-hw-activate
-                            >
-                                Activate Account
-                            </button>
-                        </form>
-                    @endif
-                    @if ($canDelete)
-                        <button
-                            type="button"
-                            class="lml-hw-view__btn lml-hw-view__btn--delete lml-focus-ring"
-                            data-hw-delete
-                            data-hw-delete-id="{{ \App\Support\OpaqueId::forUrl('w', (string) $worker['id']) }}"
-                            data-hw-delete-name="{{ $fullName !== '' ? $fullName : ($worker['name'] ?? 'this health worker') }}"
-                        >
-                            Delete Account
-                        </button>
+                        @include('pages.user-management.partials.temp-password-button', ['worker' => $worker, 'buttonClass' => 'lml-hw-view__btn lml-hw-view__btn--secondary lml-focus-ring'])
                     @endif
                     <a
                         href="{{ route('user-management.index') }}"
-                        class="lml-hw-view__btn lml-hw-view__btn--exit lml-focus-ring"
+                        class="lml-hw-view__btn lml-hw-view__btn--back lml-focus-ring"
                     >
-                        Exit
+                        Back to list
                     </a>
                 </div>
+
+                @if ($canDeactivate || $canChangeReason || $canActivate || $canDelete)
+                    <section class="lml-hw-view__access" aria-labelledby="lml-hw-access-title">
+                        <h3 id="lml-hw-access-title" class="lml-hw-view__access-title">Account access</h3>
+                        <p class="lml-hw-view__access-hint">
+                            Deactivating blocks sign-in and keeps all records.
+                        </p>
+                        @if ($canDelete && ! $deleteOffered)
+                            <p class="lml-hw-view__access-muted" data-hw-delete-unavailable>
+                                Delete is only available for accounts that were never used. Deactivate this account to keep its history.
+                            </p>
+                        @endif
+                        <div class="lml-hw-view__actions lml-hw-view__actions--access">
+                            @if ($canDeactivate)
+                                <button
+                                    type="button"
+                                    class="lml-hw-view__btn lml-hw-view__btn--deactivate lml-focus-ring"
+                                    data-hw-deactivate
+                                    data-hw-deactivate-id="{{ \App\Support\OpaqueId::forUrl('w', (string) $worker['id']) }}"
+                                    data-hw-deactivate-name="{{ $fullName !== '' ? $fullName : ($worker['name'] ?? 'this health worker') }}"
+                                >
+                                    Deactivate Account
+                                </button>
+                            @endif
+                            @if ($canChangeReason)
+                                <button
+                                    type="button"
+                                    class="lml-hw-view__btn lml-hw-view__btn--deactivate lml-hw-view__btn--deceased lml-focus-ring"
+                                    data-hw-deactivate
+                                    data-hw-deactivate-change="1"
+                                    data-hw-deactivate-id="{{ \App\Support\OpaqueId::forUrl('w', (string) $worker['id']) }}"
+                                    data-hw-deactivate-name="{{ $fullName !== '' ? $fullName : ($worker['name'] ?? 'this health worker') }}"
+                                >
+                                    Change reason
+                                </button>
+                            @endif
+                            @if ($canActivate)
+                                <form
+                                    method="post"
+                                    action="{{ route('user-management.health-workers.activate', ['id' => $worker['id']]) }}"
+                                >
+                                    @csrf
+                                    <button
+                                        type="submit"
+                                        class="lml-hw-view__btn lml-hw-view__btn--activate lml-focus-ring"
+                                        data-hw-activate
+                                    >
+                                        Activate Account
+                                    </button>
+                                </form>
+                            @endif
+                            @if ($deleteOffered)
+                                <button
+                                    type="button"
+                                    class="lml-hw-view__btn lml-hw-view__btn--delete lml-focus-ring"
+                                    data-hw-delete
+                                    data-hw-delete-id="{{ \App\Support\OpaqueId::forUrl('w', (string) $worker['id']) }}"
+                                    data-hw-delete-name="{{ $fullName !== '' ? $fullName : ($worker['name'] ?? 'this health worker') }}"
+                                >
+                                    Delete Account
+                                </button>
+                            @endif
+                        </div>
+                    </section>
+                @endif
             </article>
         </div>
         <x-lml.user-management.deactivate-health-worker-modal />

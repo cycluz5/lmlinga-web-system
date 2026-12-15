@@ -53,7 +53,7 @@ class AdminHealthWorkerLifecycleSessionIsolationTest extends TestCase
         $tokenBefore = session()->token();
 
         $this->from(route('user-management.index'))
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $worker->id]), ['reason' => 'admin'])
             ->assertRedirect(route('user-management.index', ['tab' => 'workers']))
             ->assertSessionHas('status');
 
@@ -148,7 +148,7 @@ class AdminHealthWorkerLifecycleSessionIsolationTest extends TestCase
                 : 'user-management.health-workers.activate';
 
             $response = $this->from(route('user-management.index'))
-                ->post(route($route, ['id' => (string) $worker->id]));
+                ->post(route($route, ['id' => (string) $worker->id]), ['reason' => 'admin']);
 
             $this->assertNotSame(419, $response->status(), "Unexpected 419 on {$op}");
             $response->assertRedirect(route('user-management.index', ['tab' => 'workers']));
@@ -173,7 +173,7 @@ class AdminHealthWorkerLifecycleSessionIsolationTest extends TestCase
         $tokenBefore = session()->token();
 
         $this->from(route('user-management.index'))
-            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $workerB->id]))
+            ->post(route('user-management.health-workers.deactivate', ['id' => (string) $workerB->id]), ['reason' => 'admin'])
             ->assertRedirect(route('user-management.index', ['tab' => 'workers']));
 
         $this->assertAuthenticatedAs($adminA);

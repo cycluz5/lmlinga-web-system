@@ -56,9 +56,17 @@ class DeathRequestReviewController extends Controller
     {
         $service->approve($deathRequest);
 
+        $message = 'Death record approved. The resident is now deceased.';
+        $disabled = count($service->disabledAccountIds);
+        if ($disabled > 0) {
+            $message .= $disabled === 1
+                ? " The resident's chatbot account was disabled."
+                : " The resident's {$disabled} chatbot accounts were disabled.";
+        }
+
         return redirect()
             ->route('death-requests.show', $deathRequest)
-            ->with('status', 'Death record approved. The resident is now deceased.');
+            ->with('status', $message);
     }
 
     public function reject(
